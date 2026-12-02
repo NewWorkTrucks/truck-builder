@@ -55,8 +55,9 @@ function requestIdOf(reply: unknown): string | undefined {
  */
 export async function POST(request: Request) {
   const root = process.env.WEBHOOK_ROOT_URL;
-  if (!root) {
-    console.error("WEBHOOK_ROOT_URL is not configured");
+  const secret = process.env.WEBHOOK_SECRET;
+  if (!root || !secret) {
+    console.error("WEBHOOK_ROOT_URL or WEBHOOK_SECRET is not configured");
     return Response.json({ error: "Not configured" }, { status: 500 });
   }
 
@@ -67,7 +68,10 @@ export async function POST(request: Request) {
 
   let data: unknown;
   try {
-    ({ data } = await axios.post(`${root}/tb/quote`, submission, { timeout: 10_000 }));
+    ({ data } = await axios.post(`${root}/tb/quote`, submission, {
+      timeout: 10_000,
+      headers: { "X-NWT-Webhook-Secret": secret },
+    }));
   } catch (error) {
     console.error(
       "Quote webhook failed:",

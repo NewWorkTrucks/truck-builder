@@ -5,6 +5,7 @@ import * as THREE from "three";
 import { isCapturing } from "@/lib/spec-snapshot";
 import { OutlinePass } from "three/examples/jsm/postprocessing/OutlinePass.js";
 import { isLightBeam } from "./TruckLights";
+import { isWatermark } from "./Watermark";
 
 /** A white stroke with a soft glow, traced around the part's whole silhouette. */
 const OUTLINE = {
@@ -18,11 +19,12 @@ const OUTLINE = {
 } as const;
 
 /**
- * Not part of a model's shape: lamp beams and the dashed centre lines. They
+ * Not part of a model's shape: lamp beams, the dashed centre lines and the watermark. They
  * are left out of the outline, so they are neither stroked themselves nor cut
  * into the stroke of the part behind them.
  */
-const isOverlay = (o: THREE.Object3D) => isLightBeam(o) || (o as { isLine2?: boolean }).isLine2 === true;
+const isOverlay = (o: THREE.Object3D) =>
+  isLightBeam(o) || isWatermark(o) || (o as { isLine2?: boolean }).isLine2 === true;
 const _hidden: THREE.Object3D[] = [];
 
 /**

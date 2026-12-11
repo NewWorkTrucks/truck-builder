@@ -31,6 +31,7 @@ import { TRUCK_LIGHTS } from "@/lib/truck-lights";
 import { ScrollDirector, type ScrollStory } from "./ScrollDirector";
 import TruckLights, { isLightBeam } from "./TruckLights";
 import PartOutline from "./PartOutline";
+import Watermark, { isWatermark } from "./Watermark";
 import StoryStage from "./StoryStage";
 import Platform from "./Platform";
 import { getRenderBudget } from "@/lib/render-budget";
@@ -127,6 +128,8 @@ type Props = {
    * parts (see ScrollDirector), in place of auto-rotate and drag.
    */
   story?: ScrollStory;
+  /** Lays the repeating logo over the view (components/showroom/Watermark.tsx). */
+  watermark?: boolean;
   /** True after the first frame with every model shown; false while loading. */
   onReady: (ready: boolean) => void;
 };
@@ -796,6 +799,8 @@ function SnapshotRig({
         const savedPosition = cam.position.clone();
         const savedView = cam.view ? { ...cam.view } : null;
         const savedBackground = scene.background;
+        // The sheet stamps its own watermark over the picture.
+        const mark = scene.children.find(isWatermark);
         // The body stays on the truck; racks and bumpers lift away from it.
         const restore = explosion.pose(1, (p) => p.role === "body");
         try {
@@ -806,12 +811,14 @@ function SnapshotRig({
           cam.position.copy(dir.multiplyScalar(radius)).add(controls.target);
           cam.lookAt(controls.target);
           scene.background = null; // transparent: the sheet is white, not the dark room
+          if (mark) mark.visible = false;
           advance(performance.now());
           const shot = trimmedPng(gl.domElement);
           return { ...shot, labels: upfitLabels(explosion, cam, gl.domElement, shot) };
         } finally {
           // Never leave the live view exploded or re-framed, even if drawing threw.
           scene.background = savedBackground;
+          if (mark) mark.visible = true;
           restore();
           cam.position.copy(savedPosition);
           cam.lookAt(controls.target);
@@ -969,6 +976,7 @@ export default function ShowroomScene({
   still = false,
   lightsOn,
   story,
+  watermark = false,
   onReady,
 }: Props) {
   const turntable = interaction === "turntable";
@@ -1253,6 +1261,11 @@ export default function ShowroomScene({
         />
         <ReadySignal onReady={handleReady} />
       </Suspense>
+      {watermark && (
+        <Suspense fallback={null}>
+          <Watermark />
+        </Suspense>
+      )}
     </Canvas>
     {explodable && (
       <LabelOverlay

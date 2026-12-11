@@ -41,8 +41,6 @@ const CONTACT_FIELDS: FieldSpec[] = [
   },
   { name: "companyName", label: "Company name", autoComplete: "organization" },
   { name: "industry", label: "Industry" },
-  { name: "purchaseMethod", label: "Purchase method" },
-  { name: "purchaseTime", label: "Purchase time" },
 ];
 
 const ADDRESS_FIELDS: FieldSpec[] = [
@@ -64,12 +62,6 @@ const ADDRESS_FIELDS: FieldSpec[] = [
   { name: "zipCode", label: "Zip code", autoComplete: "postal-code" },
   { name: "country", label: "Country", autoComplete: "country-name" },
 ];
-
-const CALLBACK_FIELD: FieldSpec = {
-  name: "callbackTime",
-  label: "Best callback time",
-  wide: true,
-};
 
 function TextField({
   name,
@@ -210,10 +202,6 @@ function SubmitBuildForm({
         {ADDRESS_FIELDS.map((f) => (
           <TextField key={f.name} {...f} />
         ))}
-      </fieldset>
-
-      <fieldset className="grid gap-4">
-        <TextField {...CALLBACK_FIELD} wide={false} />
       </fieldset>
 
       {error && (

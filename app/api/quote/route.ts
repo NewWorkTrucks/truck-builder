@@ -12,10 +12,7 @@ const REQUIRED_CUSTOMER_FIELDS = [
   "email",
   "companyName",
   "industry",
-  "purchaseMethod",
-  "purchaseTime",
   "deliveryAddress",
-  "callbackTime",
 ] as const;
 
 const isText = (v: unknown) => typeof v === "string" && v.trim() !== "";

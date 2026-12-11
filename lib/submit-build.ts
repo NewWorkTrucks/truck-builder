@@ -5,8 +5,6 @@ export type CustomerDetails = {
   email: string;
   companyName: string;
   industry: string;
-  purchaseMethod: string;
-  purchaseTime: string;
   deliveryAddress: string;
   addressLine1?: string;
   addressLine2?: string;
@@ -14,7 +12,6 @@ export type CustomerDetails = {
   state?: string;
   zipCode?: string;
   country?: string;
-  callbackTime: string;
 };
 
 export type CompleteAddress = {

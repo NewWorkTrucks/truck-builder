@@ -24,6 +24,19 @@ export const SCENE_THEMES = {
   },
 } as const;
 
+/**
+ * Lights for the orbit view (builder and quote preview), where paint must match
+ * its swatch. One clear key and little flat fill: more fill clips white paint
+ * and hides the body lines. The studio reflections (`environment`) do the rest.
+ */
+export const ORBIT_LIGHTS = {
+  hemi: { sky: "#DFE8F5", ground: "#1A1D22", intensity: 0.35 },
+  key: { color: "#FFFFFF", intensity: 1.6 },
+  rim: { color: "#9CC8FF", intensity: 0.5 },
+  fill: { color: "#FFFFFF", intensity: 0.25 },
+  environment: 0.75,
+} as const;
+
 export const KEY_POSITION = [6, 10, 5] as const;
 export const RIM_POSITION = [-8, 5, -6] as const;
 export const FILL_POSITION = [-4, 3, 8] as const;

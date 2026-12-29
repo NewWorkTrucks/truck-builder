@@ -27,7 +27,7 @@ import type { OrbitControls as OrbitControlsImpl } from "three-stdlib";
 import { EXPLODE_TIMING, explodePlan, type ExplodePart } from "@/lib/explode";
 import { PAINT_MATERIAL } from "@/lib/paint";
 import { registerSnapshot, trimmedPng } from "@/lib/spec-snapshot";
-import { TRUCK_LIGHTS } from "@/lib/truck-lights";
+import { HEADLIGHT_GLOW, HEADLIGHT_MATERIAL, TRUCK_LIGHTS } from "@/lib/truck-lights";
 import { ScrollDirector, type ScrollStory } from "./ScrollDirector";
 import TruckLights, { isLightBeam } from "./TruckLights";
 import PartOutline from "./PartOutline";
@@ -67,6 +67,7 @@ import {
   FILL_POSITION,
   KEY_POSITION,
   MOTION,
+  ORBIT_LIGHTS,
   RIM_POSITION,
   SCENE_THEMES,
   SHADOW,
@@ -106,8 +107,6 @@ type Props = {
   /** Optional GLB URL replacing the catalog build. */
   model?: string;
   theme: HeroTheme;
-  /** Lighting theme when it differs from the disc and ticks. */
-  lightsTheme?: HeroTheme;
   /**
    * "turntable": fixed camera, the model spins on the disc (drag / arrow keys).
    * "orbit": free OrbitControls around a stationary model.
@@ -193,8 +192,9 @@ function CameraRig({ mobile }: { mobile: boolean }) {
   return null;
 }
 
-export function Lights({ theme }: { theme: HeroTheme }) {
-  const c = SCENE_THEMES[theme];
+type LightSet = Pick<(typeof SCENE_THEMES)[HeroTheme], "hemi" | "key" | "rim" | "fill"> | typeof ORBIT_LIGHTS;
+
+export function Lights({ set: c }: { set: LightSet }) {
   const map = SHADOW.map;
   return (
     <>
@@ -274,17 +274,23 @@ const glossyPaint = (mat: THREE.MeshStandardMaterial) => {
   return gloss;
 };
 
-const Model = ({ url, position, colors }: Part & { colors?: MaterialColors }) => {
+const Model = ({
+  url,
+  position,
+  colors,
+  lightsOn = false,
+}: Part & { colors?: MaterialColors; lightsOn?: boolean }) => {
   const { scene } = useGLTF(url);
   const invalidate = useThree((s) => s.invalidate);
   // Clone so the same GLB can be re-mounted without stealing the cached scene.
   // scene.clone shares materials with the cache, so every material gets its own
   // copy: repainting or fading this truck's part never touches another truck's
   // (hero vs builder). Paint materials are tracked for recolouring.
-  const { object, paint } = useMemo(() => {
+  const { object, paint, headlights } = useMemo(() => {
     const o = scene.clone(true);
     const own = new Map<THREE.Material, THREE.MeshStandardMaterial>();
     const paint: THREE.MeshStandardMaterial[] = [];
+    const headlights: THREE.MeshStandardMaterial[] = [];
     o.traverse((c) => {
       const m = c as THREE.Mesh;
       if (!m.isMesh) return;
@@ -295,10 +301,11 @@ const Model = ({ url, position, colors }: Part & { colors?: MaterialColors }) =>
         copy.userData.fadeBase = rememberFadeBase(copy);
         own.set(mat, copy);
         if (PAINT_MATERIALS.has(mat.name)) paint.push(copy);
+        if (mat.name === HEADLIGHT_MATERIAL) headlights.push(copy);
       }
       m.material = own.get(mat)!;
     });
-    return { object: o, paint };
+    return { object: o, paint, headlights };
   }, [scene]);
   useEffect(() => () => disposeObject(object), [object]);
 
@@ -319,6 +326,12 @@ const Model = ({ url, position, colors }: Part & { colors?: MaterialColors }) =>
     // One frame, not a loop: RenderGate merges the models' requests.
     if (changed) invalidate();
   }, [paint, colors, invalidate]);
+
+  useLayoutEffect(() => {
+    for (const mat of headlights)
+      mat.setValues({ emissiveIntensity: lightsOn ? HEADLIGHT_GLOW.on : HEADLIGHT_GLOW.running });
+    if (headlights.length) invalidate();
+  }, [headlights, lightsOn, invalidate]);
 
   return <primitive object={object} position={position} />;
 };
@@ -521,7 +534,11 @@ function Truck({
           const lamps = lightsOn !== undefined && p.id ? TRUCK_LIGHTS[p.id] : undefined;
           const model = (
             <>
-              <Model {...p} colors={p.id ? partColors?.[p.id] : undefined} />
+              <Model
+                {...p}
+                colors={p.id ? partColors?.[p.id] : undefined}
+                lightsOn={lightsOn}
+              />
               {/* Lamps are in the part's model space, so they share its placement. */}
               {lamps && (
                 <group position={p.position}>
@@ -892,27 +909,17 @@ function AutoRotate({ enabled }: { enabled: boolean }) {
   );
 }
 
-/** Extra fill for the orbit view, which has no theme exposure. */
-function OrbitFill() {
-  return (
-    <>
-      <ambientLight intensity={1} />
-      <directionalLight position={[10, 10, 5]} intensity={1} />
-    </>
-  );
-}
-
 /**
  * Studio reflections for both views (3D-MODELING-GUIDELINES §4): overhead and
  * side strips, rendered once, never shown as background. Memoized: drei
  * re-renders the cubemap whenever its children change identity, i.e. on every
  * parent render (a paint change, a view preset).
  */
-const StudioEnvironment = memo(function StudioEnvironment() {
+const StudioEnvironment = memo(function StudioEnvironment({ intensity }: { intensity: number }) {
   return (
     <>
       <Environment resolution={256} frames={1} 
-      files="/hdri/main.hdr" background={false}
+      files="/hdri/main.hdr" background={false} environmentIntensity={intensity}
       >
         {/* dim grey room: where no strip is, mirrors and clearcoat reflect this, not black */}
         <color attach="background" args={["#5a6270"]} />
@@ -968,7 +975,6 @@ export default function ShowroomScene({
   onExplodedChange,
   model,
   theme,
-  lightsTheme = theme,
   interaction,
   mobile = false,
   active = true,
@@ -1182,7 +1188,7 @@ export default function ShowroomScene({
       {!turntable && <BakedShadows version={`${parts.map((p) => p.url).join("|")}:${loaded}:${settleCount}`} />}
       <RenderGate fps={budget.fps} active={active} />
       {statsEnabled() && <RenderStats />}
-      <Lights theme={lightsTheme} />
+      <Lights set={turntable ? SCENE_THEMES[theme] : ORBIT_LIGHTS} />
       {/* <Turntable theme={theme} /> */}
       {turntable ? (
         <>
@@ -1242,8 +1248,7 @@ export default function ShowroomScene({
         </>
       )}
       <Suspense fallback={null}>
-        <StudioEnvironment />
-        {!turntable && <OrbitFill />}
+        <StudioEnvironment intensity={turntable ? 1 : ORBIT_LIGHTS.environment} />
         {/* {!turntable && <Room />} */}
         <Truck
           vehicleId={vehicleId}

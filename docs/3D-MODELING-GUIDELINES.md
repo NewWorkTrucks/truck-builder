@@ -37,9 +37,12 @@ Never use the spec/gloss workflow. Values below are starting points for Blender'
 | Brushed aluminum / diamond plate | #B8BEC6 | 1.0 | 0.3–0.4 | Normal map for diamond pattern |
 | Black plastic trim | #1B1E23 | 0.0 | 0.6–0.75 |  |
 | Lights (lens) | Lens tint | 0.0 | 0.05 | Emissive only for lit states |
+| Headlight source (`headlight`) | #F4F6FA | 0.0 | 0.2 | Always emissive: daytime running light, brighter with the lights on |
 
 Rules:
 
+- No `KHR_materials_ior` or `KHR_materials_specular` left over from a spec/gloss conversion: they carry IOR 1000, which makes every part look flat and washed out.
+- After replacing a model, run `npm run models:calibrate`. It applies these values by material name and splits out the headlights.
 - Paint color is a material parameter, never baked into a texture, so one model covers every color.
 - Ambient occlusion is baked per part into a separate AO texture, never into base color.
 - Textures: 2048 px max for the chassis, 1024 px for upfits, 512 px for small parts. Final format KTX2 (or WebP fallback).
@@ -52,6 +55,7 @@ Rules:
 | Environment | Procedural studio (softbox strips) or a 1K CC0 studio HDRI, prefiltered. Never shown as background. |
 | Key reflections | One long overhead strip plus two side strips, so highlight lines run along the body panels. |
 | Tone mapping | ACES Filmic (or AgX on three r160+), exposure \~0.95–1.05. Output sRGB. |
+| Builder lights | One key light and little flat fill (`ORBIT_LIGHTS` in `scene-config.ts`), Neutral tone mapping so paint matches its swatch. More fill clips white paint and hides body lines. |
 | Materials in three.js | MeshPhysicalMaterial for paint (clearcoat); MeshStandardMaterial for everything else. |
 | Shadow | Soft contact shadow under the truck, rendered once (not every frame). |
 | Pixel ratio | Max 1.5 desktop, 1.25 mobile. |

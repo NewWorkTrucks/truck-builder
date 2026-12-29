@@ -1,6 +1,6 @@
 import type { PaintColorId } from "./paint";
 
-export type UpfitCategory = "body" | "rack" | "bumper";
+export type UpfitCategory = "body" | "rack" | "bumper" | "toolbox";
 
 export type Vehicle = {
   id: string;
@@ -46,7 +46,19 @@ export const CATEGORIES: CategoryInfo[] = [
   { id: "body", label: "Body", exclusive: true, painted: true },
   { id: "rack", label: "Racks", exclusive: false, painted: true, whiteByDefault: true },
   { id: "bumper", label: "Bumpers", exclusive: true, painted: false },
+  { id: "toolbox", label: "Toolbox", exclusive: true, painted: false },
 ];
+
+/** 2026 Ram colors, white first. */
+const RAM_PAINTS = [
+  "ram-bright-white",
+  "ram-diamond-black",
+  "ram-forged-blue",
+  "ram-granite-crystal",
+  "ram-molten-red",
+  "ram-serrano-green",
+  "ram-silver-zynith",
+] as const satisfies readonly PaintColorId[];
 
 export const VEHICLES: Vehicle[] = [
   {
@@ -55,15 +67,15 @@ export const VEHICLES: Vehicle[] = [
     fileName: "RAM 2500HD CC.glb",
     front: [0, -1],
     defaultUpfitIds: ["ram-696j-body"],
-    paints: [
-      "ram-bright-white",
-      "ram-diamond-black",
-      "ram-forged-blue",
-      "ram-granite-crystal",
-      "ram-molten-red",
-      "ram-serrano-green",
-      "ram-silver-zynith",
-    ],
+    paints: RAM_PAINTS,
+  },
+  {
+    id: "ram-2500hd-rc",
+    name: "RAM 2500HD Regular Cab",
+    fileName: "RAM 2500HD RC.glb",
+    front: [1, 0],
+    defaultUpfitIds: ["ram-rc-toolbox"],
+    paints: RAM_PAINTS,
   },
   {
     id: "chevy-express-3500",
@@ -125,6 +137,13 @@ export const UPFITS: Upfit[] = [
     fileName: "RAM 2500HD CC 696j Straight Bumper.glb",
     vehicleIds: ["ram-2500hd-cc"],
     requires: ["ram-696j-body"],
+  },
+  {
+    id: "ram-rc-toolbox",
+    name: "Diamond Plate Toolbox",
+    category: "toolbox",
+    fileName: "RAM 2500HD RC Toolbox.glb",
+    vehicleIds: ["ram-2500hd-rc"],
   },
   {
     id: "chevy-kuv129su-body",

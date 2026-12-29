@@ -551,6 +551,7 @@ const ROLE_TITLE: Record<ExplodeRole, string> = {
   body: "Body",
   rack: "Rack",
   bumper: "Bumper",
+  toolbox: "Toolbox",
 };
 
 const CARD_MOTION =

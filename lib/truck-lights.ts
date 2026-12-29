@@ -6,13 +6,14 @@
  *
  * Lamps belong to the catalog item whose model carries them: headlights to the
  * vehicle, taillights to the body upfit (a chassis cab has no rear lamps until a
- * body is fitted). They move with that part when it slides or is shown apart.
+ * body is fitted) or to the vehicle when it has its own bed. They move with that part when it slides or is shown apart.
  *
  * HOW TO ADJUST A LAMP
  * - Position: `position` is in the part's own model space, in metres, the space
  *   the GLB was authored in. Axes differ per model:
  *     RAM 2500HD CC + 696J parts: x = left/right (0 is the centreline), y = up
  *       (0 is the ground), z = front/back with the FRONT at -z.
+ *     RAM 2500HD Regular Cab: the front is at +x and the centreline is z = 0.
  *     Chevrolet Express 3500: the front is at +x and the centreline is z = -0.09.
  *   To find a spot, read a mesh's bounds from the GLB (e.g. with glTF-Transform's
  *   getBounds) and put the lamp a couple of centimetres in front of the lens face,
@@ -116,6 +117,13 @@ export const TRUCK_LIGHTS: Record<string, Lamp[]> = {
   "ram-2500hd-cc": [
     lamp(HEADLIGHT, [-0.72, 1.03, -2.52], [0, -0.6, -6]),
     lamp(HEADLIGHT, [0.72, 1.03, -2.52], [0, -0.6, -6]),
+  ],
+  // Headlights as on the crew cab, 5% larger; taillights at the bed's rear corners, face at x -2.85.
+  "ram-2500hd-rc": [
+    lamp(HEADLIGHT, [2.74, 1.04, -0.76], [6, -0.6, 0]),
+    lamp(HEADLIGHT, [2.74, 1.04, 0.76], [6, -0.6, 0]),
+    lamp(TAILLIGHT, [-2.84, 1.2, -0.9], [-3, -0.4, 0]),
+    lamp(TAILLIGHT, [-2.84, 1.2, 0.9], [-3, -0.4, 0]),
   ],
   // Taillights: the red lamps on the body's rear posts, x ±0.82, y 1.15, face at z 3.43.
   "ram-696j-body": [

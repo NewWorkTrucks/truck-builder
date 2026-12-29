@@ -135,7 +135,7 @@ export default function Home() {
         <HudRings variant="c" className="top-1/2 -left-72 w-[680px] -translate-y-1/2 opacity-40" />
         <div className="mx-auto max-w-6xl px-4 sm:px-8">
           <SectionHeading eyebrow="Upfits" title="Pick the gear. See it on the truck." />
-          <div className="mt-12 grid gap-8 md:grid-cols-3">
+          <div className="mt-12 grid gap-8 sm:grid-cols-2 lg:grid-cols-4">
             {CATEGORIES.map((c) => (
               <div key={c.id}>
                 <h3 className="text-xl font-semibold">{c.label}</h3>
@@ -150,7 +150,7 @@ export default function Home() {
             ))}
           </div>
           <p className="mt-10 text-lg text-[#a9b1bd]">
-            Available on {VEHICLES.map((v) => v.name).join(" and ")}.
+            Available on {new Intl.ListFormat("en").format(VEHICLES.map((v) => v.name))}.
           </p>
         </div>
       </section>

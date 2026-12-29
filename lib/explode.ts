@@ -21,6 +21,7 @@ export const EXPLODE: Record<ExplodeRole, ExplodeEntry> = {
   rack: { axis: [0, 1, 0], distance: 1.2, order: 1 },
   body: { axis: [0, 1, 0.35], distance: 0.9, order: 2 },
   bumper: { axis: [0, 0, 1], distance: 0.8, order: 3 },
+  toolbox: { axis: [0, 1, 0], distance: 0.7, order: 1 },
 };
 
 export const EXPLODE_TIMING = {

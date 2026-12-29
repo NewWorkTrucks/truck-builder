@@ -1,6 +1,7 @@
 // Makes freshly exported catalog GLBs work in the builder. Run after replacing a file in
 // public/models/; safe to repeat (git is the backup). Rewrites the files in place.
-//   npm run models:calibrate
+//   npm run models:calibrate                      every model
+//   npm run models:calibrate -- "<file>.glb" ...  only these
 // 1. Spec/gloss -> metal/rough: three.js ignores spec/gloss, so colors would be lost.
 // 2. Names each model's paint material: the builder recolors by name (lib/paint.ts).
 // 3. Parts with no material: three.js would render them with its fully metallic, fully
@@ -158,6 +159,8 @@ const MODELS = {
     moves: [{ from: ["Metal_32_1K"], to: DECK }],
   },
   "Chev express 3500 - KUV129SU - Tri wing ladder rack.glb": { paint: [upfit, "<auto>"], rewind: true },
+  // Built by scripts/blender/build-ram-regular-cab.py, which already names and finishes its materials.
+  "RAM 2500HD RC Toolbox.glb": { looks: { Metal_32_1K1: LOOK.diamondPlate } },
   // Rear bumpers.
   "RAM 2500HD CC 696j Hitch Recess Bumper.glb": {
     looks: { [DECK]: LOOK.blackPowderCoat },
@@ -288,7 +291,12 @@ const io = new NodeIO()
   .registerExtensions(ALL_EXTENSIONS)
   .registerDependencies({ "meshopt.decoder": MeshoptDecoder, "meshopt.encoder": MeshoptEncoder });
 
+const only = process.argv.slice(2);
+const unknown = only.filter((file) => !MODELS[file]);
+if (unknown.length) throw new Error(`Not in MODELS: ${unknown.join(", ")}`);
+
 for (const [file, { paint, bare, skins, looks = {}, moves = [], lamps, rewind }] of Object.entries(MODELS)) {
+  if (only.length && !only.includes(file)) continue;
   const path = `public/models/${file}`;
   const doc = await io.readBinary(readFileSync(path));
   await doc.transform(metalRough());

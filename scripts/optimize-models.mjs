@@ -26,6 +26,7 @@ const BUDGETS = {
   body: { triangles: 30_000, materials: 6, texture: 1024 },
   rack: { triangles: 15_000, materials: 6, texture: 1024 },
   bumper: { triangles: 5_000, materials: 6, texture: 1024 },
+  toolbox: { triangles: 5_000, materials: 6, texture: 1024 },
 };
 
 const checkOnly = process.argv.includes("--check");

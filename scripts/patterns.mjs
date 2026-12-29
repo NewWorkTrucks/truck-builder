@@ -1,5 +1,6 @@
-// Diamond (tread) plate for calibrate-models.mjs: draws the pattern as tileable textures and
-// lays them on a part at real-world scale. Everything is computed, so runs are repeatable.
+// Relief patterns for calibrate-models.mjs, diamond (tread) plate and grille mesh: draws each as
+// tileable textures and lays them on a part at real-world scale. Everything is computed, so runs
+// are repeatable.
 import { TextureInfo } from "@gltf-transform/core";
 import sharp from "sharp";
 
@@ -22,9 +23,6 @@ const TONE = { plate: 0.55, foot: 0.15 };
  * middle, so each bar's ends point at the sides of its neighbors.
  */
 const CELL = Math.SQRT2 * (BAR.length / 2 + BAR.width / 2 + BAR.gap);
-const CELLS = 2; // per texture side
-const SIZE = 512; // px
-const TILE = CELL * CELLS; // metres per texture repeat
 
 const smoothstep = (lo, hi, x) => {
   const t = Math.min(1, Math.max(0, (x - lo) / (hi - lo)));
@@ -48,49 +46,93 @@ function inside(x, y) {
   );
 }
 
-/** PNGs: gray color, the normal map, and occlusion / roughness / metalness in R / G / B. */
-async function drawTextures() {
-  const step = TILE / SIZE;
-  const depth = Float64Array.from({ length: SIZE * SIZE }, (_, i) =>
-    inside(((i % SIZE) + 0.5) * step, (Math.floor(i / SIZE) + 0.5) * step),
+/**
+ * Draws a pattern, `tile` being its [width, height] in metres, as PNGs: gray color, the normal
+ * map, and occlusion / roughness / metalness in R / G / B. `height(x, y)` is the relief in
+ * metres; `finish(x, y)` gives { tone, occlusion, roughness }, tone being linear brightness.
+ */
+async function drawTextures({ size, tile, height: relief, finish }) {
+  const step = tile.map((side) => side / size);
+  const spot = (col, row) => [(col + 0.5) * step[0], (row + 0.5) * step[1]];
+  const height = Float64Array.from({ length: size * size }, (_, i) =>
+    relief(...spot(i % size, Math.floor(i / size))),
   );
-  const at = (list, col, row) => list[((row + SIZE) % SIZE) * SIZE + ((col + SIZE) % SIZE)];
-  const height = depth.map((d) => BAR.height * smoothstep(0, FLANK, d));
+  const at = (col, row) => height[((row + size) % size) * size + ((col + size) % size)];
 
-  const normal = Buffer.alloc(SIZE * SIZE * 3);
-  const orm = Buffer.alloc(SIZE * SIZE * 3);
-  const color = Buffer.alloc(SIZE * SIZE * 3);
-  for (let row = 0; row < SIZE; row++)
-    for (let col = 0; col < SIZE; col++) {
+  const normal = Buffer.alloc(size * size * 3);
+  const orm = Buffer.alloc(size * size * 3);
+  const color = Buffer.alloc(size * size * 3);
+  for (let row = 0; row < size; row++)
+    for (let col = 0; col < size; col++) {
       // Image rows run down, glTF's green axis up: hence the sign of `up`.
-      const right = (at(height, col - 1, row) - at(height, col + 1, row)) / (2 * step);
-      const up = (at(height, col, row + 1) - at(height, col, row - 1)) / (2 * step);
+      const right = (at(col - 1, row) - at(col + 1, row)) / (2 * step[0]);
+      const up = (at(col, row + 1) - at(col, row - 1)) / (2 * step[1]);
       const scale = 127.5 / Math.hypot(right, up, 1);
-      const i = (row * SIZE + col) * 3;
+      const i = (row * size + col) * 3;
       normal[i] = Math.round(127.5 + right * scale);
       normal[i + 1] = Math.round(127.5 + up * scale);
       normal[i + 2] = Math.round(127.5 + scale);
-      const d = at(depth, col, row);
-      const top = smoothstep(0, FLANK, d);
-      const foot = smoothstep(-0.006, 0, d) * (1 - smoothstep(0, FLANK * 0.7, d));
-      orm[i] = Math.round(255 * (1 - 0.35 * foot));
-      orm[i + 1] = Math.round(255 * (1 - 0.3 * top)); // bars are worn smoother
+      const { tone, occlusion, roughness } = finish(...spot(col, row));
+      orm[i] = Math.round(255 * occlusion);
+      orm[i + 1] = Math.round(255 * roughness);
       orm[i + 2] = 255;
-      const tone = (TONE.plate + (1 - TONE.plate) * top) * (1 - foot) + TONE.foot * foot;
-      color.fill(Math.round(255 * (1.055 * tone ** (1 / 2.4) - 0.055)), i, i + 3); // sRGB
+      const srgb = tone <= 0.0031308 ? 12.92 * tone : 1.055 * tone ** (1 / 2.4) - 0.055;
+      color.fill(Math.round(255 * srgb), i, i + 3);
     }
   const png = (data) =>
-    sharp(data, { raw: { width: SIZE, height: SIZE, channels: 3 } })
+    sharp(data, { raw: { width: size, height: size, channels: 3 } })
       .png({ compressionLevel: 9 })
       .toBuffer();
   return { color: await png(color), normal: await png(normal), orm: await png(orm) };
 }
 
+const DIAMOND_PLATE = {
+  name: "diamond-plate",
+  size: 512,
+  tile: [CELL * 2, CELL * 2],
+  height: (x, y) => BAR.height * smoothstep(0, FLANK, inside(x, y)),
+  finish: (x, y) => {
+    const d = inside(x, y);
+    const top = smoothstep(0, FLANK, d);
+    const foot = smoothstep(-0.006, 0, d) * (1 - smoothstep(0, FLANK * 0.7, d));
+    return {
+      tone: (TONE.plate + (1 - TONE.plate) * top) * (1 - foot) + TONE.foot * foot,
+      occlusion: 1 - 0.35 * foot,
+      roughness: 1 - 0.3 * top, // bars are worn smoother
+    };
+  },
+};
+
+/** One diamond opening of the grille mesh and the strand between two, in metres. */
+const MESH = { width: 0.044, height: 0.028, strand: 0.0075, relief: 0.004 };
+
+/** How far a point is from the middle of the nearest strand, as a share of its half width. */
+function offStrand(x, y) {
+  const u = x / MESH.width;
+  const v = y / MESH.height;
+  const nearest = (t) => Math.abs(t - Math.round(t));
+  // Distance between neighboring strands, which cross the openings' corners.
+  const pitch = (MESH.width * MESH.height) / Math.hypot(MESH.width, MESH.height);
+  return (Math.min(nearest(u + v), nearest(u - v)) * pitch) / (MESH.strand / 2);
+}
+
+const GRILLE_MESH = {
+  name: "grille-mesh",
+  size: 256,
+  tile: [MESH.width * 2, MESH.height * 2],
+  height: (x, y) => MESH.relief * Math.sqrt(Math.max(0, 1 - offStrand(x, y) ** 2)), // round
+  finish: (x, y) => {
+    const strand = 1 - smoothstep(0.8, 1.15, offStrand(x, y));
+    // The openings: dark, and with nothing to catch the light.
+    return { tone: 0.04 + 0.96 * strand, occlusion: 0.05 + 0.95 * strand, roughness: 1 - 0.55 * strand };
+  },
+};
+
 /** Puts the textures on `material`; a second run finds them by name. */
-async function setTextures(doc, material) {
-  const images = await drawTextures();
+async function setTextures(doc, material, pattern) {
+  const images = await drawTextures(pattern);
   const texture = (kind) => {
-    const name = `diamond-plate-${kind}`;
+    const name = `${pattern.name}-${kind}`;
     const found = doc.getRoot().listTextures().find((t) => t.getName() === name);
     return (found ?? doc.createTexture(name)).setImage(images[kind]).setMimeType("image/png");
   };
@@ -117,10 +159,10 @@ async function setTextures(doc, material) {
 }
 
 /**
- * Lays the texture flat on every face in world metres, so bars are one size everywhere.
+ * Lays the texture flat on every face in world metres, so the pattern is one size everywhere.
  * Needs flat shading (each face its own corners), as the exporter writes boxes.
  */
-function setUVs(doc, node, prim) {
+function setUVs(doc, node, prim, tile) {
   const m = node.getWorldMatrix();
   const position = prim.getAttribute("POSITION");
   const normal = prim.getAttribute("NORMAL");
@@ -140,7 +182,7 @@ function setUVs(doc, node, prim) {
       n[2] * right[0] - n[0] * right[2],
       n[0] * right[1] - n[1] * right[0],
     ];
-    uv.set([dot(p, right) / TILE, -dot(p, up) / TILE], i * 2);
+    uv.set([dot(p, right) / tile[0], -dot(p, up) / tile[1]], i * 2);
   }
   const accessor =
     prim.getAttribute("TEXCOORD_0") ??
@@ -148,10 +190,13 @@ function setUVs(doc, node, prim) {
   prim.setAttribute("TEXCOORD_0", accessor.setNormalized(false).setArray(uv));
 }
 
-/** Turns every part in `material` into diamond plate. Color and factors stay the caller's. */
-export async function applyDiamondPlate(doc, material) {
-  await setTextures(doc, material);
+/** Gives every part in `material` the pattern. Color and factors stay the caller's. */
+async function applyPattern(doc, material, pattern) {
+  await setTextures(doc, material, pattern);
   for (const node of doc.getRoot().listNodes())
     for (const prim of node.getMesh()?.listPrimitives() ?? [])
-      if (prim.getMaterial() === material) setUVs(doc, node, prim);
+      if (prim.getMaterial() === material) setUVs(doc, node, prim, pattern.tile);
 }
+
+export const applyDiamondPlate = (doc, material) => applyPattern(doc, material, DIAMOND_PLATE);
+export const applyGrilleMesh = (doc, material) => applyPattern(doc, material, GRILLE_MESH);

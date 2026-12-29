@@ -16,8 +16,8 @@
 // 8. Moves parts exported in the wrong material to the right one, by position (`moves`).
 // 9. Turns triangles that face away from their normals (`rewind`): mirrored parts were
 //    exported inside out, which makes the clearcoat hide the paint behind a gray reflection.
-// 10. Replaces exported photo textures: `plain` finishes have none, `diamondPlate` ones get a
-//     generated tread plate pattern (diamond-plate.mjs).
+// 10. Replaces exported photo textures: `plain` finishes have none, `diamondPlate` and
+//     `grilleMesh` ones get a generated pattern (patterns.mjs).
 // Budgets (triangles, materials) are not touched: see `npm run models:check`.
 import { readFileSync, writeFileSync } from "node:fs";
 import { NodeIO } from "@gltf-transform/core";
@@ -26,14 +26,14 @@ import { getBounds, metalRough, prune } from "@gltf-transform/functions";
 import { MeshoptDecoder, MeshoptEncoder } from "meshoptimizer";
 import { PAINT_MATERIAL } from "../lib/paint.ts";
 import { HEADLIGHT_MATERIAL } from "../lib/truck-lights.ts";
-import { applyDiamondPlate } from "./diamond-plate.mjs";
+import { applyDiamondPlate, applyGrilleMesh } from "./patterns.mjs";
 
 const { vehicle, upfit } = PAINT_MATERIAL;
 /**
  * Finishes by kind (§3). `color` is sRGB; without it the part keeps its exported color, and
  * without `alpha` its exported opacity. `clearcoat` adds a mirror-smooth outer layer.
- * `plain` drops the exported textures; `diamondPlate` swaps them for the tread pattern, whose
- * roughness map scales `roughness` down on the bars.
+ * `plain` drops the exported textures; `diamondPlate` and `grilleMesh` swap them for that
+ * pattern, whose roughness map scales `roughness` down on the raised parts.
  */
 const LOOK = {
   chrome: { color: "#E8EAED", metallic: 1, roughness: 0.12 },
@@ -49,7 +49,7 @@ const LOOK = {
   orangeLens: { color: "#FF7A00", alpha: 0.55, metallic: 0, roughness: 0.05, clearcoat: true },
   glossBlack: { metallic: 0, roughness: 0.15 },
   satinBlack: { color: "#1F2022", metallic: 0, roughness: 0.42 },
-  grilleMesh: { color: "#0E0F10", metallic: 0, roughness: 0.6 }, // openings: darker than the trim
+  grilleMesh: { color: "#2A2C2F", metallic: 0, roughness: 0.9, grilleMesh: true },
   gold: { color: "#C8A44A", metallic: 0.4, roughness: 0.3 },
   plastic: { metallic: 0, roughness: 0.65 },
   rubber: { color: "#111214", metallic: 0, roughness: 0.9 },
@@ -116,7 +116,7 @@ const MODELS = {
       "[0038_Orange]": LOOK.amberGlass, // turn signals
       "[Gold]": LOOK.gold, // bowtie badge
       Material4: LOOK.satinBlack, // made by `moves`: the Ram's black trim, by the Ram's name
-      "[Gray6]": LOOK.grilleMesh,
+      "[Gray6]": LOOK.grilleMesh, // exported as flat panels
     },
     moves: [
       // Exported as four grays: bumper top and window trim, bumper face and door handles,
@@ -371,6 +371,7 @@ for (const [file, { paint, bare, skins, looks = {}, moves = [], lamps, rewind }]
           .setMetallicRoughnessTexture(null)
           .setOcclusionTexture(null);
       if (look.diamondPlate) await applyDiamondPlate(doc, mat);
+      if (look.grilleMesh) await applyGrilleMesh(doc, mat);
     }
   }
 

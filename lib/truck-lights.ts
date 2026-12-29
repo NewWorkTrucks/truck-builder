@@ -35,8 +35,22 @@
  *   (0–1) is how strong it looks; it fades out towards the far end on its own.
  *   `beamLength: 0` hides the beam and keeps only the light.
  *
+ * - Halo: the soft bloom around the lit lens, facing the camera. `haloRadius` is
+ *   its size in metres; `haloRunning` and `haloOn` (0–1) are its strength with
+ *   the lights off (daytime running light) and on. `haloOffset` moves it along
+ *   `aim`, in metres; keep it just in front of the lens, or the lens cuts it off.
+ *
  * To add lamps to another part, add an entry under its catalog id below.
  */
+/**
+ * The headlights' light sources in the vehicle GLBs (`npm run models:calibrate`
+ * makes it). They always glow, like daytime running lights; the lights button
+ * raises them to full. Emissive intensity: 1 already reads as white, more
+ * drives the lens to pure white.
+ */
+export const HEADLIGHT_MATERIAL = "headlight";
+export const HEADLIGHT_GLOW = { running: 4, on: 8 } as const;
+
 export type Lamp = {
   position: [number, number, number];
   aim: [number, number, number];
@@ -49,6 +63,10 @@ export type Lamp = {
   beamLength: number;
   beamRadius: number;
   beamOpacity: number;
+  haloRadius: number;
+  haloOffset: number;
+  haloRunning: number;
+  haloOn: number;
 };
 
 /** Shared looks; each lamp below only says where it is and where it points. */
@@ -62,6 +80,10 @@ const HEADLIGHT = {
   beamLength: 1,
   beamRadius: 2,
   beamOpacity: 0.55,
+  haloRadius: 0.38,
+  haloOffset: 0.12,
+  haloRunning: 0.7,
+  haloOn: 1,
 } as const;
 
 const TAILLIGHT = {
@@ -74,6 +96,10 @@ const TAILLIGHT = {
   beamLength: 0.55,
   beamRadius: 1,
   beamOpacity: 1,
+  haloRadius: 0.2,
+  haloOffset: 0.05,
+  haloRunning: 0,
+  haloOn: 0.6,
 } as const;
 
 type Look = Omit<Lamp, "position" | "aim">;
@@ -86,7 +112,7 @@ const lamp = (look: Look, position: Lamp["position"], aim: Lamp["aim"]): Lamp =>
 /** Lamps per catalog id (vehicle or upfit). */
 export const TRUCK_LIGHTS: Record<string, Lamp[]> = {
   // Headlights: the lens ("lente farol") is centred at x ±0.72, y 1.01, its face
-  // at z -2.59; the pink reflector parts sit just inside it.
+  // at z -2.59; the light sources sit just inside it.
   "ram-2500hd-cc": [
     lamp(HEADLIGHT, [-0.72, 1.03, -2.52], [0, -0.6, -6]),
     lamp(HEADLIGHT, [0.72, 1.03, -2.52], [0, -0.6, -6]),
@@ -96,10 +122,12 @@ export const TRUCK_LIGHTS: Record<string, Lamp[]> = {
     lamp(TAILLIGHT, [-0.82, 1.15, 3.42], [0, -0.4, 3]),
     lamp(TAILLIGHT, [0.82, 1.15, 3.42], [0, -0.4, 3]),
   ],
-  // Headlights: the cluster either side of the grille, face at x 2.74, y 0.88.
+  // Headlights: the lens either side of the grille, centred at y 0.95. It sits back at
+  // x 2.61, behind the grille (2.74), so the light starts ahead of both, or it would light
+  // the truck's own bumper; the halo is drawn back at the lens.
   // The KUV129SU body has no taillight lens in its model, so it has no lamps yet.
   "chevy-express-3500": [
-    lamp(HEADLIGHT, [2.78, 0.88, -0.78], [6, -0.6, 0]),
-    lamp(HEADLIGHT, [2.78, 0.88, 0.6], [6, -0.6, 0]),
+    lamp({ ...HEADLIGHT, haloOffset: -0.1 }, [2.78, 0.95, -0.78], [6, -0.6, 0]),
+    lamp({ ...HEADLIGHT, haloOffset: -0.1 }, [2.78, 0.95, 0.59], [6, -0.6, 0]),
   ],
 };

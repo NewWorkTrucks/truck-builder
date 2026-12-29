@@ -6,7 +6,10 @@
  * Silverado 1500 for the Chevrolet, leaving out trim-only colors since the
  * builder has no trims. Hex values are sRGB APPROXIMATIONS chosen from each
  * color's name and description, not official manufacturer values; replace
- * them when swatch-matched values are available.
+ * them when swatch-matched values are available. Checked 2026-12-29: Ram and GM
+ * window stickers print only the color's name, and neither brand publishes hex
+ * values. Third-party listings disagree with each other: Bright White (PW7)
+ * from #F2F2EE to #F5F5F0, Summit White (GAZ) from #F0F0EC to #F3F3F1.
  */
 export const PAINT_COLORS = [
   // Ram (2026 Ram 1500)

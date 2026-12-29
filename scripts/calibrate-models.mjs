@@ -7,28 +7,85 @@
 //    rough default, which reads as black in the studio lighting. In a painted body they
 //    are its panels and join the paint; elsewhere they get a silver metal.
 // 4. Door skins the exporter left as black plastic (`skins`) join the paint.
+// 5. Drops KHR_materials_ior / _specular: step 1 leaves ior 1000 on every part, which makes
+//    plastic, glass and rubber reflect like a dull mirror from every angle (flat, washed out).
+// 6. Gives materials their real finish (`looks`, 3D-MODELING-GUIDELINES §3); the exports
+//    have one roughness for everything, no metal, and a pink "Aluminio".
+// 7. Moves the headlights' light sources (`lamps`) to their own glowing material, which
+//    the lights button brightens (lib/truck-lights.ts).
 // Budgets (triangles, materials) are not touched: see `npm run models:check`.
 import { readFileSync, writeFileSync } from "node:fs";
 import { NodeIO } from "@gltf-transform/core";
 import { ALL_EXTENSIONS } from "@gltf-transform/extensions";
-import { getBounds, metalRough } from "@gltf-transform/functions";
+import { getBounds, metalRough, prune } from "@gltf-transform/functions";
 import { MeshoptDecoder, MeshoptEncoder } from "meshoptimizer";
 import { PAINT_MATERIAL } from "../lib/paint.ts";
+import { HEADLIGHT_MATERIAL } from "../lib/truck-lights.ts";
 
 const { vehicle, upfit } = PAINT_MATERIAL;
+/** Finishes by kind (§3). `color` is sRGB; without it the part keeps its exported color. */
+const LOOK = {
+  chrome: { color: "#E8EAED", metallic: 1, roughness: 0.12 },
+  aluminum: { color: "#B8BEC6", metallic: 1, roughness: 0.35 },
+  alloyWheel: { color: "#C6CACF", metallic: 1, roughness: 0.28 },
+  alloyWheelInset: { color: "#8E9399", metallic: 1, roughness: 0.4 },
+  sheetMetal: { metallic: 1, roughness: 0.45 },
+  glass: { color: "#0C131C", metallic: 0, roughness: 0.05 },
+  lens: { metallic: 0, roughness: 0.05 },
+  glossBlack: { metallic: 0, roughness: 0.15 },
+  plastic: { metallic: 0, roughness: 0.65 },
+  rubber: { color: "#111214", metallic: 0, roughness: 0.9 },
+};
+
 /**
  * Per file: `paint` is [name, the exporter's name for the material carrying the paint color];
  * `bare` says where material-less parts go ("paint" or the default "metal");
  * `skins` moves parts of a material into the paint when `test(size)` holds, size being
  * the part's [x, y, z] extent in metres. Unpainted models have no `paint`.
+ * `looks` maps the exporter's material names to a finish; ones not listed only lose step 5's
+ * extensions. `lamps` lists the materials the headlights' light sources were exported in, and
+ * the box around them ([x, y, z] in metres, both sides of the truck) that tells them apart
+ * from the other parts in those materials.
  */
 const MODELS = {
   "RAM 2500HD CC.glb": {
     paint: [vehicle, "Paint metallic"],
     // Cab doors and side panels: tall, thin slabs; the exporter made them "plastico".
     skins: { from: "plastico", test: ([x, y, z]) => x < 0.4 && y > 1.1 && z > 0.9 },
+    looks: {
+      cromado: LOOK.chrome,
+      Aluminio: LOOK.aluminum, // tow hooks and brake discs
+      "*3": LOOK.alloyWheel,
+      "*2": LOOK.alloyWheelInset,
+      "Vidro Fume": LOOK.lens, // smoked side glass: keeps its own tint and opacity
+      "lente branca": LOOK.lens, // also the windshield
+      "lente laranja": LOOK.lens,
+      "lente vermelha": LOOK.lens,
+      "Black piano": LOOK.glossBlack,
+      plastico: LOOK.plastic,
+      Material4: LOOK.plastic, // bumper and grille surround
+      PNEUBF1: LOOK.rubber,
+      PNEUBF2: LOOK.rubber,
+    },
+    lamps: { from: ["Aluminio"], min: [-0.95, 0.9, -2.6], max: [0.95, 1.15, -2.1] },
   },
-  "Chevrolet express 3500.glb": { paint: [vehicle, "[0128_White]"] },
+  "Chevrolet express 3500.glb": {
+    paint: [vehicle, "[0128_White]"],
+    looks: {
+      "[Color_008]": LOOK.glass, // windshield
+      "000000 Black": LOOK.rubber,
+      "<Maroon>": LOOK.alloyWheel,
+      "696969ff": LOOK.sheetMetal, // lug nuts
+      "[0038_Orange]": LOOK.lens,
+      "<Black>1": LOOK.plastic,
+      "[Color_007]": LOOK.plastic,
+      "[0135_DarkGray]": LOOK.plastic,
+      "[Gray6]": LOOK.plastic,
+      "[0136_Charcoal]": LOOK.plastic,
+    },
+    // The left lamp shares the grille's material, the right one the windshield's.
+    lamps: { from: ["[Gray6]", "[Color_008]"], min: [2.5, 0.87, -0.9], max: [2.66, 1.03, 0.72] },
+  },
   "RAM 2500HD CC 696j Body.glb": { paint: [upfit, "Material1"], bare: "paint" },
   "RAM 2500HD CC 696j Utility Rack.glb": { paint: [upfit, "Material5"] },
   "Chev express 3500 - KUV129SU.glb": { paint: [upfit, "Material1"], bare: "paint" },
@@ -39,13 +96,59 @@ const MODELS = {
 };
 const METAL = { name: "unpainted-metal", color: [0.78, 0.8, 0.83, 1], roughness: 0.4 };
 
+
+const SPEC_EXTENSIONS = ["KHR_materials_ior", "KHR_materials_specular"];
+
+/** "#RRGGBB" (sRGB) to the linear factors glTF stores. */
+const linear = (hex) =>
+  [1, 3, 5].map((i) => {
+    const c = parseInt(hex.slice(i, i + 2), 16) / 255;
+    return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  });
+
+/** Moves the triangles of `node` that lie wholly inside the box to `material`. Returns how many. */
+function moveTriangles(doc, node, prim, { min, max }, material) {
+  const m = node.getWorldMatrix();
+  const position = prim.getAttribute("POSITION");
+  const v = [];
+  const inside = (i) => {
+    position.getElement(i, v);
+    return [0, 1, 2].every((k) => {
+      const w = m[k] * v[0] + m[4 + k] * v[1] + m[8 + k] * v[2] + m[12 + k];
+      return w >= min[k] && w <= max[k];
+    });
+  };
+  const index = prim.getIndices();
+  const count = (index ?? position).getCount();
+  const at = (i) => (index ? index.getScalar(i) : i);
+  const moved = [];
+  const kept = [];
+  for (let i = 0; i < count; i += 3) {
+    const tri = [at(i), at(i + 1), at(i + 2)];
+    (tri.every(inside) ? moved : kept).push(...tri);
+  }
+  if (!moved.length) return 0;
+  if (!kept.length) prim.setMaterial(material);
+  else {
+    const accessor = (list) =>
+      doc
+        .createAccessor()
+        .setType("SCALAR")
+        .setArray(new Uint32Array(list))
+        .setBuffer(position.getBuffer());
+    node.getMesh().addPrimitive(prim.clone().setIndices(accessor(moved)).setMaterial(material));
+    prim.setIndices(accessor(kept));
+  }
+  return moved.length / 3;
+}
+
 await MeshoptDecoder.ready;
 await MeshoptEncoder.ready;
 const io = new NodeIO()
   .registerExtensions(ALL_EXTENSIONS)
   .registerDependencies({ "meshopt.decoder": MeshoptDecoder, "meshopt.encoder": MeshoptEncoder });
 
-for (const [file, { paint, bare, skins }] of Object.entries(MODELS)) {
+for (const [file, { paint, bare, skins, looks = {}, lamps }] of Object.entries(MODELS)) {
   const path = `public/models/${file}`;
   const doc = await io.readBinary(readFileSync(path));
   await doc.transform(metalRough());
@@ -106,6 +209,41 @@ for (const [file, { paint, bare, skins }] of Object.entries(MODELS)) {
   }
   if (count) notes.push(`${count} material-less parts -> "${toPaint ? paintMat.getName() : METAL.name}"`);
 
+  for (const ext of root.listExtensionsUsed())
+    if (SPEC_EXTENSIONS.includes(ext.extensionName)) ext.dispose();
+
+  for (const [name, look] of Object.entries(looks)) {
+    const mats = root.listMaterials().filter((m) => m.getName() === name);
+    if (!mats.length) notes.push(`!! no "${name}" to finish`);
+    for (const mat of mats) {
+      if (look.color) mat.setBaseColorFactor([...linear(look.color), mat.getBaseColorFactor()[3]]);
+      mat.setMetallicFactor(look.metallic).setRoughnessFactor(look.roughness);
+    }
+  }
+
+  if (lamps) {
+    let lampMat = root.listMaterials().find((m) => m.getName() === HEADLIGHT_MATERIAL);
+    if (lampMat) notes.push(`"${HEADLIGHT_MATERIAL}" already split`);
+    else {
+      lampMat = doc.createMaterial(HEADLIGHT_MATERIAL);
+      let n = 0;
+      for (const node of root.listNodes())
+        for (const prim of node.getMesh()?.listPrimitives() ?? [])
+          if (lamps.from.includes(prim.getMaterial()?.getName()))
+            n += moveTriangles(doc, node, prim, lamps, lampMat);
+      notes.push(`${n || "!! no"} headlight triangles -> "${HEADLIGHT_MATERIAL}"`);
+    }
+    lampMat
+      .setBaseColorFactor([...linear("#F4F6FA"), 1])
+      .setEmissiveFactor(linear("#FFFAF0"))
+      // Like the exported materials: the Express's lamp faces point inwards.
+      .setDoubleSided(true)
+      .setMetallicFactor(0)
+      .setRoughnessFactor(0.2);
+  }
+
+  // Index lists replaced by the split above.
+  await doc.transform(prune({ keepAttributes: true, keepLeaves: true, keepSolidTextures: true }));
   writeFileSync(path, await io.writeBinary(doc));
   console.log(`${file}\n   ${notes.join("; ") || "nothing to do"}`);
 }

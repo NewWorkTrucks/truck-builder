@@ -67,7 +67,6 @@ export default function Scene({ preview }: { preview?: Build }) {
           lightsOn={lightsOn}
           interaction="orbit"
           theme="light"
-          lightsTheme="dark"
           watermark
           onReady={setReady}
         />

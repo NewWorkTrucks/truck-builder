@@ -314,6 +314,8 @@ const Model = ({
       if (!own.has(mat)) {
         const copy = PAINT_MATERIALS.has(mat.name) ? glossyPaint(mat) : mat.clone();
         copy.userData.fadeBase = rememberFadeBase(copy);
+        // Keeps the diamond plate crisp at the shallow angles it is seen from.
+        for (const map of [copy.map, copy.normalMap, copy.roughnessMap]) if (map) map.anisotropy = 8;
         own.set(mat, copy);
         if (PAINT_MATERIALS.has(mat.name)) paint.push(copy);
         if (mat.name === HEADLIGHT_MATERIAL) headlights.push(copy);

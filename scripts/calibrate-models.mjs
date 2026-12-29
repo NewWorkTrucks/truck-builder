@@ -16,6 +16,8 @@
 // 8. Moves parts exported in the wrong material to the right one, by position (`moves`).
 // 9. Turns triangles that face away from their normals (`rewind`): mirrored parts were
 //    exported inside out, which makes the clearcoat hide the paint behind a gray reflection.
+// 10. Replaces exported photo textures: `plain` finishes have none, `diamondPlate` ones get a
+//     generated tread plate pattern (diamond-plate.mjs).
 // Budgets (triangles, materials) are not touched: see `npm run models:check`.
 import { readFileSync, writeFileSync } from "node:fs";
 import { NodeIO } from "@gltf-transform/core";
@@ -24,15 +26,19 @@ import { getBounds, metalRough, prune } from "@gltf-transform/functions";
 import { MeshoptDecoder, MeshoptEncoder } from "meshoptimizer";
 import { PAINT_MATERIAL } from "../lib/paint.ts";
 import { HEADLIGHT_MATERIAL } from "../lib/truck-lights.ts";
+import { applyDiamondPlate } from "./diamond-plate.mjs";
 
 const { vehicle, upfit } = PAINT_MATERIAL;
 /**
  * Finishes by kind (§3). `color` is sRGB; without it the part keeps its exported color, and
  * without `alpha` its exported opacity. `clearcoat` adds a mirror-smooth outer layer.
+ * `plain` drops the exported textures; `diamondPlate` swaps them for the tread pattern, whose
+ * roughness map scales `roughness` down on the bars.
  */
 const LOOK = {
   chrome: { color: "#E8EAED", metallic: 1, roughness: 0.12 },
   aluminum: { color: "#B8BEC6", metallic: 1, roughness: 0.35 },
+  diamondPlate: { color: "#B8BEC6", metallic: 1, roughness: 0.4, diamondPlate: true },
   alloyWheel: { color: "#C6CACF", metallic: 1, roughness: 0.28 },
   alloyWheelInset: { color: "#8E9399", metallic: 1, roughness: 0.4 },
   sheetMetal: { metallic: 1, roughness: 0.45 },
@@ -115,7 +121,14 @@ const MODELS = {
     // The left lamp shares the grille's material, the right one the windshield's.
     lamps: { from: ["[Gray6]", "[Color_008]"], min: [2.5, 0.87, -0.9], max: [2.66, 1.03, 0.72] },
   },
-  "RAM 2500HD CC 696j Body.glb": { paint: [upfit, "Material1"], bare: "paint" },
+  "RAM 2500HD CC 696j Body.glb": {
+    paint: [upfit, "Material1"],
+    bare: "paint",
+    looks: {
+      Metal_32_1K: { ...LOOK.satinBlack, plain: true }, // bed floor: same finish as the bumpers
+      Metal_32_1K1: LOOK.diamondPlate, // tops of the side boxes
+    },
+  },
   "RAM 2500HD CC 696j Utility Rack.glb": { paint: [upfit, "Material5"], rewind: true },
   "Chev express 3500 - KUV129SU.glb": { paint: [upfit, "Material1"], bare: "paint" },
   "Chev express 3500 - KUV129SU - Tri wing ladder rack.glb": { paint: [upfit, "<auto>"], rewind: true },
@@ -340,6 +353,13 @@ for (const [file, { paint, bare, skins, looks = {}, moves = [], lamps, rewind }]
             .setClearcoatRoughnessFactor(0.02),
         );
       mat.setMetallicFactor(look.metallic).setRoughnessFactor(look.roughness);
+      if (look.plain)
+        mat
+          .setBaseColorTexture(null)
+          .setNormalTexture(null)
+          .setMetallicRoughnessTexture(null)
+          .setOcclusionTexture(null);
+      if (look.diamondPlate) await applyDiamondPlate(doc, mat);
     }
   }
 

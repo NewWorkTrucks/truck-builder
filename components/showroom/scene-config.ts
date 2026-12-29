@@ -1,5 +1,7 @@
 export type HeroTheme = "dark" | "light";
 
+const FILL_POSITION = [-4, 3, 8] as const;
+
 /** Scene values from DESIGN.md §3 (3D scene) and §5. Keyed by theme. */
 export const SCENE_THEMES = {
   dark: {
@@ -9,7 +11,7 @@ export const SCENE_THEMES = {
     hemi: { sky: "#DFE8F5", ground: "#1A1D22", intensity: 0.75 },
     key: { color: "#FFFFFF", intensity: 1.5 },
     rim: { color: "#9CC8FF", intensity: 0.7 },
-    fill: { color: "#FFFFFF", intensity: 0.35 },
+    fill: { color: "#FFFFFF", intensity: 0.35, position: FILL_POSITION },
     exposure: 1.05,
   },
   light: {
@@ -19,27 +21,28 @@ export const SCENE_THEMES = {
     hemi: { sky: "#FFFFFF", ground: "#C4CCD8", intensity: 0.85 },
     key: { color: "#FFFFFF", intensity: 1.35 },
     rim: { color: "#DCE6FF", intensity: 0.55 },
-    fill: { color: "#FFFFFF", intensity: 0.35 },
+    fill: { color: "#FFFFFF", intensity: 0.35, position: FILL_POSITION },
     exposure: 0.95,
   },
 } as const;
 
 /**
  * Lights for the orbit view (builder and quote preview), where paint must match
- * its swatch. One clear key and little flat fill: more fill clips white paint
- * and hides the body lines. The studio reflections (`environment`) do the rest.
+ * its swatch. A key and a softer fill from opposite sides, and little light
+ * from everywhere at once, which clips white paint and hides the body lines. The studio reflections (`environment`) do the rest.
  */
 export const ORBIT_LIGHTS = {
   hemi: { sky: "#DFE8F5", ground: "#1A1D22", intensity: 0.35 },
   key: { color: "#FFFFFF", intensity: 1.6 },
-  rim: { color: "#9CC8FF", intensity: 0.5 },
-  fill: { color: "#FFFFFF", intensity: 0.25 },
-  environment: 0.75,
+  rim: { color: "#9CC8FF", intensity: 0.4 },
+  // Opposite the key: buyers see the truck from every side, and white paint
+  // facing away from the key would otherwise read as gray.
+  fill: { color: "#FFFFFF", intensity: 1.2, position: [4, 4, -9] },
+  environment: 0.85,
 } as const;
 
 export const KEY_POSITION = [6, 10, 5] as const;
 export const RIM_POSITION = [-8, 5, -6] as const;
-export const FILL_POSITION = [-4, 3, 8] as const;
 
 export const CAMERA = {
   fov: 26,

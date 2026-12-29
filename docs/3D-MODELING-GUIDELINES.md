@@ -55,7 +55,7 @@ Rules:
 | Environment | Procedural studio (softbox strips) or a 1K CC0 studio HDRI, prefiltered. Never shown as background. |
 | Key reflections | One long overhead strip plus two side strips, so highlight lines run along the body panels. |
 | Tone mapping | ACES Filmic (or AgX on three r160+), exposure \~0.95–1.05. Output sRGB. |
-| Builder lights | One key light and little flat fill (`ORBIT_LIGHTS` in `scene-config.ts`), Neutral tone mapping so paint matches its swatch. More fill clips white paint and hides body lines. |
+| Builder lights | A key light and a softer fill from the opposite side, with little ambient light (`ORBIT_LIGHTS` in `scene-config.ts`), Neutral tone mapping so paint matches its swatch. More ambient clips white paint and hides body lines. |
 | Materials in three.js | MeshPhysicalMaterial for paint (clearcoat); MeshStandardMaterial for everything else. |
 | Shadow | Soft contact shadow under the truck, rendered once (not every frame). |
 | Pixel ratio | Max 1.5 desktop, 1.25 mobile. |

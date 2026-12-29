@@ -11,12 +11,12 @@ const BAR = { length: 0.08, width: 0.022, height: 0.0034, gap: 0.007 };
 /** Width of the slope from the plate up to a bar's flat top. */
 const FLANK = 0.0066;
 /**
- * Brightness (linear) of the dull plate and of the grime around the bars' feet; the worn bars
+ * Brightness (linear) of the plate and of the grime around the bars' feet; the worn bars
  * are 1. This contrast is what still shows from afar, where the normals average out to flat
- * and the overhead light strip would turn an even plate white. Lower looks like black plate
- * close up.
+ * and the overhead light strip would turn an even plate white. Lower looks like black
+ * plate, higher washes the pattern out.
  */
-const TONE = { plate: 0.36, foot: 0.12 };
+const TONE = { plate: 0.55, foot: 0.15 };
 /**
  * The smallest square that repeats: one bar at +45° on its corners and one at -45° in its
  * middle, so each bar's ends point at the sides of its neighbors.

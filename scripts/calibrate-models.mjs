@@ -38,7 +38,7 @@ const { vehicle, upfit } = PAINT_MATERIAL;
 const LOOK = {
   chrome: { color: "#E8EAED", metallic: 1, roughness: 0.12 },
   aluminum: { color: "#B8BEC6", metallic: 1, roughness: 0.35 },
-  diamondPlate: { color: "#B8BEC6", metallic: 1, roughness: 0.4, diamondPlate: true },
+  diamondPlate: { color: "#E8EAED", metallic: 1, roughness: 0.3, diamondPlate: true },
   alloyWheel: { color: "#C6CACF", metallic: 1, roughness: 0.28 },
   alloyWheelInset: { color: "#8E9399", metallic: 1, roughness: 0.4 },
   sheetMetal: { metallic: 1, roughness: 0.45 },
@@ -126,7 +126,8 @@ const MODELS = {
     bare: "paint",
     looks: {
       Metal_32_1K: { ...LOOK.satinBlack, plain: true }, // bed floor: same finish as the bumpers
-      Metal_32_1K1: LOOK.diamondPlate, // tops of the side boxes
+      // Tops of the side boxes; the scene finds them by this name (DIAMOND_PLATE_MATERIAL).
+      Metal_32_1K1: LOOK.diamondPlate,
     },
   },
   "RAM 2500HD CC 696j Utility Rack.glb": { paint: [upfit, "Material5"], rewind: true },

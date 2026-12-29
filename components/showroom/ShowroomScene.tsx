@@ -274,6 +274,29 @@ const glossyPaint = (mat: THREE.MeshStandardMaterial) => {
   return gloss;
 };
 
+/** The 696J body's diamond plate (scripts/calibrate-models.mjs). */
+const DIAMOND_PLATE_MATERIAL = "Metal_32_1K1";
+
+/**
+ * Keeps bare metal silver from every angle. As a mirror it takes the blue of the studio HDRI's
+ * sky, blows out to white under the overhead strip and goes near black facing away from it.
+ * So the light it reflects is turned gray and its range narrowed, before the pattern's own
+ * shading (`base`) is applied, which keeps the bars' contrast.
+ */
+const silverReflections = (mat: THREE.MeshStandardMaterial) => {
+  mat.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace(
+      "#include <opaque_fragment>",
+      `const vec3 luma = vec3( 0.2126, 0.7152, 0.0722 );
+      float base = max( dot( diffuseColor.rgb, luma ), 0.01 );
+      float light = dot( outgoingLight, luma ) / base;
+      outgoingLight = vec3( base * 4.0 * light / ( 1.0 + 3.0 * light ) );
+      #include <opaque_fragment>`,
+    );
+  };
+  mat.customProgramCacheKey = () => "silver-reflections";
+};
+
 const Model = ({
   url,
   position,
@@ -316,6 +339,7 @@ const Model = ({
         copy.userData.fadeBase = rememberFadeBase(copy);
         // Keeps the diamond plate crisp at the shallow angles it is seen from.
         for (const map of [copy.map, copy.normalMap, copy.roughnessMap]) if (map) map.anisotropy = 8;
+        if (mat.name === DIAMOND_PLATE_MATERIAL) silverReflections(copy);
         own.set(mat, copy);
         if (PAINT_MATERIALS.has(mat.name)) paint.push(copy);
         if (mat.name === HEADLIGHT_MATERIAL) headlights.push(copy);

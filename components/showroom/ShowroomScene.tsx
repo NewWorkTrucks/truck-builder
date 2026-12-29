@@ -274,7 +274,7 @@ const glossyPaint = (mat: THREE.MeshStandardMaterial) => {
   return gloss;
 };
 
-/** Diamond plate on the 696J and KUV bodies (scripts/calibrate-models.mjs). */
+/** The 696J body's diamond plate (scripts/calibrate-models.mjs). */
 const DIAMOND_PLATE_MATERIAL = "Metal_32_1K1";
 
 /**

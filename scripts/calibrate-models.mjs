@@ -144,9 +144,7 @@ const MODELS = {
   "Chev express 3500 - KUV129SU.glb": {
     paint: [upfit, "Material1"],
     bare: "paint",
-    looks: { Metal_32_1K1: LOOK.diamondPlate },
-    // Rear bumper: the 696J's plate, by the name the scene knows it by.
-    moves: [{ from: ["Metal_32_1K"], to: "Metal_32_1K1" }],
+    looks: { Metal_32_1K: { ...LOOK.satinBlack, plain: true } }, // rear bumper, as on the Ram
   },
   "Chev express 3500 - KUV129SU - Tri wing ladder rack.glb": { paint: [upfit, "<auto>"], rewind: true },
   // Rear bumpers: the front bumper's satin black.

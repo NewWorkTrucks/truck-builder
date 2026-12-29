@@ -59,7 +59,7 @@ export function heroColors(id: PaintColorId): Record<string, Record<string, stri
   const colors: Record<string, Record<string, string>> = {
     [HERO_BUILD.vehicleId]: { [PAINT_MATERIAL.vehicle]: hex },
   };
-  // Bumpers are unpainted; the body and rack follow the vehicle.
+  // Bumpers are unpainted; the body and rack are the same white as the vehicle here.
   for (const upfit of HERO_BUILD.upfitIds) {
     if (!upfit.includes("bumper")) colors[upfit] = { [PAINT_MATERIAL.upfit]: hex };
   }

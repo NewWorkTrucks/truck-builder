@@ -122,6 +122,14 @@ export const changeVehicle = (vehicleId: string, paint?: Paint): Build => {
   };
 };
 
+/**
+ * An upfit's color: its own if one was picked, else white for racks and the
+ * vehicle's color for bodies (`whiteByDefault` in the catalog).
+ */
+const upfitPaint = ({ vehicleId, paint }: Build, upfit: Upfit): PaintColorId =>
+  paint.upfits[upfit.id] ??
+  (getCategory(upfit.category).whiteByDefault ? offeredPaint(vehicleId) : paint.vehicle);
+
 export type PaintTarget = {
   /** Catalog id of the painted part: the vehicle or an upfit. */
   id: string;
@@ -145,7 +153,7 @@ export const paintTargets = (build: Build): PaintTarget[] => [
       id: u.id,
       label: `${u.name} paint`,
       upfit: u,
-      color: getPaintColor(build.paint.upfits[u.id] ?? build.paint.vehicle)!,
+      color: getPaintColor(upfitPaint(build, u))!,
     })),
 ];
 

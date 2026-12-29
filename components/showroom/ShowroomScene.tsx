@@ -25,7 +25,7 @@ import {
 import * as THREE from "three";
 import type { OrbitControls as OrbitControlsImpl } from "three-stdlib";
 import { EXPLODE_TIMING, explodePlan, type ExplodePart } from "@/lib/explode";
-import { PAINT_MATERIAL } from "@/lib/paint";
+import { DECK_MATERIAL, PAINT_MATERIAL } from "@/lib/paint";
 import { registerSnapshot, trimmedPng } from "@/lib/spec-snapshot";
 import { HEADLIGHT_GLOW, HEADLIGHT_MATERIAL, TRUCK_LIGHTS } from "@/lib/truck-lights";
 import { ScrollDirector, type ScrollStory } from "./ScrollDirector";
@@ -70,6 +70,7 @@ import {
   RIM_POSITION,
   SCENE_THEMES,
   SHADOW,
+  TURNTABLE_TRIM,
   type HeroTheme,
 } from "./scene-config";
 
@@ -273,12 +274,59 @@ const glossyPaint = (mat: THREE.MeshStandardMaterial) => {
   return gloss;
 };
 
+/** The 696J body's diamond plate (scripts/calibrate-models.mjs). */
+const DIAMOND_PLATE_MATERIAL = "Metal_32_1K1";
+
+/**
+ * Keeps bare metal silver from every angle. As a mirror it takes the blue of the studio HDRI's
+ * sky, blows out to white under the overhead strip and goes near black facing away from it.
+ * So the light it reflects is turned gray and its range narrowed, before the pattern's own
+ * shading (`base`) is applied, which keeps the bars' contrast.
+ */
+const silverReflections = (mat: THREE.MeshStandardMaterial) => {
+  mat.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace(
+      "#include <opaque_fragment>",
+      `const vec3 luma = vec3( 0.2126, 0.7152, 0.0722 );
+      float base = max( dot( diffuseColor.rgb, luma ), 0.01 );
+      float light = dot( outgoingLight, luma ) / base;
+      outgoingLight = vec3( base * 4.0 * light / ( 1.0 + 3.0 * light ) );
+      #include <opaque_fragment>`,
+    );
+  };
+  mat.customProgramCacheKey = () => "silver-reflections";
+};
+
+/**
+ * Keeps black decks black: flat and facing up, they mirror the overhead strip and the sky, which
+ * turns them gray or navy, and white from low angles. Their light loses its color, and what
+ * exceeds DECK_GLARE (linear) is squeezed under it; darker shading barely changes.
+ */
+const DECK_GLARE = 0.12;
+const capGlare = (mat: THREE.MeshStandardMaterial) => {
+  mat.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace(
+      "#include <opaque_fragment>",
+      `float light = dot( outgoingLight, vec3( 0.2126, 0.7152, 0.0722 ) );
+      outgoingLight = vec3( light / ( 1.0 + light / ${DECK_GLARE} ) );
+      #include <opaque_fragment>`,
+    );
+  };
+  mat.customProgramCacheKey = () => "cap-glare";
+};
+
 const Model = ({
   url,
   position,
   colors,
   lightsOn = false,
-}: Part & { colors?: MaterialColors; lightsOn?: boolean }) => {
+  toneTrim = false,
+}: Part & {
+  colors?: MaterialColors;
+  lightsOn?: boolean;
+  /** Applies TURNTABLE_TRIM to the black trim. */
+  toneTrim?: boolean;
+}) => {
   const { scene } = useGLTF(url);
   const invalidate = useThree((s) => s.invalidate);
   // Clone so the same GLB can be re-mounted without stealing the cached scene.
@@ -290,14 +338,27 @@ const Model = ({
     const own = new Map<THREE.Material, THREE.MeshStandardMaterial>();
     const paint: THREE.MeshStandardMaterial[] = [];
     const headlights: THREE.MeshStandardMaterial[] = [];
+    let trim: THREE.MeshPhysicalMaterial | undefined;
     o.traverse((c) => {
       const m = c as THREE.Mesh;
       if (!m.isMesh) return;
       m.castShadow = m.receiveShadow = true;
       const mat = m.material as THREE.MeshStandardMaterial;
+      if (toneTrim && (mat.name === TURNTABLE_TRIM.material || m.name === TURNTABLE_TRIM.backing)) {
+        if (!trim) {
+          trim = new THREE.MeshPhysicalMaterial({ ...TURNTABLE_TRIM.look, side: mat.side });
+          trim.userData.fadeBase = rememberFadeBase(trim);
+        }
+        m.material = trim;
+        return;
+      }
       if (!own.has(mat)) {
         const copy = PAINT_MATERIALS.has(mat.name) ? glossyPaint(mat) : mat.clone();
         copy.userData.fadeBase = rememberFadeBase(copy);
+        // Keeps the diamond plate crisp at the shallow angles it is seen from.
+        for (const map of [copy.map, copy.normalMap, copy.roughnessMap]) if (map) map.anisotropy = 8;
+        if (mat.name === DIAMOND_PLATE_MATERIAL) silverReflections(copy);
+        if (mat.name === DECK_MATERIAL) capGlare(copy);
         own.set(mat, copy);
         if (PAINT_MATERIALS.has(mat.name)) paint.push(copy);
         if (mat.name === HEADLIGHT_MATERIAL) headlights.push(copy);
@@ -305,7 +366,7 @@ const Model = ({
       m.material = own.get(mat)!;
     });
     return { object: o, paint, headlights };
-  }, [scene]);
+  }, [scene, toneTrim]);
   useEffect(() => () => disposeObject(object), [object]);
 
   // Before the frame is drawn, so a new model never flashes its GLB color.
@@ -537,6 +598,7 @@ function Truck({
                 {...p}
                 colors={p.id ? partColors?.[p.id] : undefined}
                 lightsOn={lightsOn}
+                toneTrim={!!spin && p.id === vehicleId}
               />
               {/* Lamps are in the part's model space, so they share its placement. */}
               {lamps && (

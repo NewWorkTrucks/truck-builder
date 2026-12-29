@@ -29,7 +29,7 @@ import { PAINT_MATERIAL } from "@/lib/paint";
 import { registerSnapshot, trimmedPng } from "@/lib/spec-snapshot";
 import { HEADLIGHT_GLOW, HEADLIGHT_MATERIAL, TRUCK_LIGHTS } from "@/lib/truck-lights";
 import { ScrollDirector, type ScrollStory } from "./ScrollDirector";
-import TruckLights, { isLightBeam } from "./TruckLights";
+import TruckLights, { BEAM_LAYER, isLightBeam } from "./TruckLights";
 import PartOutline from "./PartOutline";
 import Watermark, { isWatermark } from "./Watermark";
 import StoryStage from "./StoryStage";
@@ -64,7 +64,6 @@ import {
   CAMERA,
   DISC,
   AUTO_ROTATE_FPS,
-  FILL_POSITION,
   KEY_POSITION,
   MOTION,
   ORBIT_LIGHTS,
@@ -219,7 +218,7 @@ export function Lights({ set: c }: { set: LightSet }) {
       <directionalLight
         color={c.fill.color}
         intensity={c.fill.intensity}
-        position={FILL_POSITION}
+        position={c.fill.position}
       />
     </>
   );
@@ -829,6 +828,7 @@ function SnapshotRig({
           cam.lookAt(controls.target);
           scene.background = null; // transparent: the sheet is white, not the dark room
           if (mark) mark.visible = false;
+          cam.layers.disable(BEAM_LAYER); // beams and halos would print as colored smudges
           advance(performance.now());
           const shot = trimmedPng(gl.domElement);
           return { ...shot, labels: upfitLabels(explosion, cam, gl.domElement, shot) };
@@ -836,6 +836,7 @@ function SnapshotRig({
           // Never leave the live view exploded or re-framed, even if drawing threw.
           scene.background = savedBackground;
           if (mark) mark.visible = true;
+          cam.layers.enable(BEAM_LAYER);
           restore();
           cam.position.copy(savedPosition);
           cam.lookAt(controls.target);

@@ -16,8 +16,8 @@
 // 8. Moves parts exported in the wrong material to the right one, by position (`moves`).
 // 9. Turns triangles that face away from their normals (`rewind`): mirrored parts were
 //    exported inside out, which makes the clearcoat hide the paint behind a gray reflection.
-// 10. Replaces exported photo textures: `plain` finishes have none, `diamondPlate`,
-//     `grilleMesh` and `powderCoat` ones get a generated pattern (patterns.mjs).
+// 10. Replaces exported photo textures: `diamondPlate`, `grilleMesh`
+//     and `powderCoat` finishes get a generated pattern (patterns.mjs).
 // Budgets (triangles, materials) are not touched: see `npm run models:check`.
 import { readFileSync, writeFileSync } from "node:fs";
 import { NodeIO } from "@gltf-transform/core";
@@ -32,7 +32,7 @@ const { vehicle, upfit } = PAINT_MATERIAL;
 /**
  * Finishes by kind (§3). `color` is sRGB; without it the part keeps its exported color, and
  * without `alpha` its exported opacity. `clearcoat` adds a mirror-smooth outer layer.
- * `plain` drops the exported textures; `diamondPlate`, `grilleMesh` and `powderCoat` swap them for that
+ * `diamondPlate`, `grilleMesh` and `powderCoat` swap the exported textures for that
  * pattern, whose roughness map scales `roughness` down on the raised parts.
  */
 const LOOK = {
@@ -140,11 +140,15 @@ const MODELS = {
     paint: [upfit, "Material1"],
     bare: "paint",
     looks: {
-      [DECK]: { ...LOOK.satinBlack, plain: true }, // bed floor: same finish as the bumpers
+      [DECK]: LOOK.blackPowderCoat, // bed floor and front wall: same finish as the bumpers
       // Tops of the side boxes; the scene finds them by this name (DIAMOND_PLATE_MATERIAL).
       Metal_32_1K1: LOOK.diamondPlate,
     },
-    moves: [{ from: ["Metal_32_1K"], to: DECK }],
+    moves: [
+      { from: ["Metal_32_1K"], to: DECK },
+      // Front wall of the bed, behind the cab.
+      { from: [upfit], to: DECK, whole: true, min: [-0.63, 0.81, 0.93], max: [0.63, 1.47, 0.99] },
+    ],
   },
   "RAM 2500HD CC 696j Utility Rack.glb": { paint: [upfit, "Material5"], rewind: true },
   "Chev express 3500 - KUV129SU.glb": {
@@ -154,17 +158,17 @@ const MODELS = {
     moves: [{ from: ["Metal_32_1K"], to: DECK }],
   },
   "Chev express 3500 - KUV129SU - Tri wing ladder rack.glb": { paint: [upfit, "<auto>"], rewind: true },
-  // Rear bumpers: the front bumper's satin black.
+  // Rear bumpers.
   "RAM 2500HD CC 696j Hitch Recess Bumper.glb": {
-    looks: { [DECK]: { ...LOOK.satinBlack, plain: true } },
+    looks: { [DECK]: LOOK.blackPowderCoat },
     moves: [{ from: ["Material4", "Metal_32_1K"], to: DECK }],
   },
   "RAM 2500HD CC 696j Step Bumper.glb": {
-    looks: { [DECK]: LOOK.satinBlack },
+    looks: { [DECK]: LOOK.blackPowderCoat },
     moves: [{ from: ["Material4"], to: DECK }],
   },
   "RAM 2500HD CC 696j Straight Bumper.glb": {
-    looks: { [DECK]: LOOK.satinBlack },
+    looks: { [DECK]: LOOK.blackPowderCoat },
     moves: [{ from: ["Material4"], to: DECK }],
   },
 };
@@ -380,12 +384,6 @@ for (const [file, { paint, bare, skins, looks = {}, moves = [], lamps, rewind }]
             .setClearcoatRoughnessFactor(0.02),
         );
       mat.setMetallicFactor(look.metallic).setRoughnessFactor(look.roughness);
-      if (look.plain)
-        mat
-          .setBaseColorTexture(null)
-          .setNormalTexture(null)
-          .setMetallicRoughnessTexture(null)
-          .setOcclusionTexture(null);
       if (look.diamondPlate) await applyDiamondPlate(doc, mat);
       if (look.grilleMesh) await applyGrilleMesh(doc, mat);
       if (look.powderCoat) await applyPowderCoat(doc, mat);

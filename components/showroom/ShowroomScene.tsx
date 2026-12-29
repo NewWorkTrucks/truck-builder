@@ -25,7 +25,7 @@ import {
 import * as THREE from "three";
 import type { OrbitControls as OrbitControlsImpl } from "three-stdlib";
 import { EXPLODE_TIMING, explodePlan, type ExplodePart } from "@/lib/explode";
-import { PAINT_MATERIAL } from "@/lib/paint";
+import { DECK_MATERIAL, PAINT_MATERIAL } from "@/lib/paint";
 import { registerSnapshot, trimmedPng } from "@/lib/spec-snapshot";
 import { HEADLIGHT_GLOW, HEADLIGHT_MATERIAL, TRUCK_LIGHTS } from "@/lib/truck-lights";
 import { ScrollDirector, type ScrollStory } from "./ScrollDirector";
@@ -297,6 +297,24 @@ const silverReflections = (mat: THREE.MeshStandardMaterial) => {
   mat.customProgramCacheKey = () => "silver-reflections";
 };
 
+/**
+ * Keeps black decks black: flat and facing up, they mirror the overhead strip and the sky, which
+ * turns them gray or navy, and white from low angles. Their light loses its color, and what
+ * exceeds DECK_GLARE (linear) is squeezed under it; darker shading barely changes.
+ */
+const DECK_GLARE = 0.12;
+const capGlare = (mat: THREE.MeshStandardMaterial) => {
+  mat.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace(
+      "#include <opaque_fragment>",
+      `float light = dot( outgoingLight, vec3( 0.2126, 0.7152, 0.0722 ) );
+      outgoingLight = vec3( light / ( 1.0 + light / ${DECK_GLARE} ) );
+      #include <opaque_fragment>`,
+    );
+  };
+  mat.customProgramCacheKey = () => "cap-glare";
+};
+
 const Model = ({
   url,
   position,
@@ -340,6 +358,7 @@ const Model = ({
         // Keeps the diamond plate crisp at the shallow angles it is seen from.
         for (const map of [copy.map, copy.normalMap, copy.roughnessMap]) if (map) map.anisotropy = 8;
         if (mat.name === DIAMOND_PLATE_MATERIAL) silverReflections(copy);
+        if (mat.name === DECK_MATERIAL) capGlare(copy);
         own.set(mat, copy);
         if (PAINT_MATERIALS.has(mat.name)) paint.push(copy);
         if (mat.name === HEADLIGHT_MATERIAL) headlights.push(copy);

@@ -24,7 +24,7 @@ import { NodeIO } from "@gltf-transform/core";
 import { ALL_EXTENSIONS, KHRMaterialsClearcoat } from "@gltf-transform/extensions";
 import { getBounds, metalRough, prune } from "@gltf-transform/functions";
 import { MeshoptDecoder, MeshoptEncoder } from "meshoptimizer";
-import { PAINT_MATERIAL } from "../lib/paint.ts";
+import { DECK_MATERIAL as DECK, PAINT_MATERIAL } from "../lib/paint.ts";
 import { HEADLIGHT_MATERIAL } from "../lib/truck-lights.ts";
 import { applyDiamondPlate, applyGrilleMesh } from "./patterns.mjs";
 
@@ -135,26 +135,33 @@ const MODELS = {
     paint: [upfit, "Material1"],
     bare: "paint",
     looks: {
-      Metal_32_1K: { ...LOOK.satinBlack, plain: true }, // bed floor: same finish as the bumpers
+      [DECK]: { ...LOOK.satinBlack, plain: true }, // bed floor: same finish as the bumpers
       // Tops of the side boxes; the scene finds them by this name (DIAMOND_PLATE_MATERIAL).
       Metal_32_1K1: LOOK.diamondPlate,
     },
+    moves: [{ from: ["Metal_32_1K"], to: DECK }],
   },
   "RAM 2500HD CC 696j Utility Rack.glb": { paint: [upfit, "Material5"], rewind: true },
   "Chev express 3500 - KUV129SU.glb": {
     paint: [upfit, "Material1"],
     bare: "paint",
-    looks: { Metal_32_1K: { ...LOOK.satinBlack, plain: true } }, // rear bumper, as on the Ram
+    looks: { [DECK]: { ...LOOK.satinBlack, plain: true } }, // rear bumper, as on the Ram
+    moves: [{ from: ["Metal_32_1K"], to: DECK }],
   },
   "Chev express 3500 - KUV129SU - Tri wing ladder rack.glb": { paint: [upfit, "<auto>"], rewind: true },
   // Rear bumpers: the front bumper's satin black.
   "RAM 2500HD CC 696j Hitch Recess Bumper.glb": {
-    looks: { Material4: LOOK.satinBlack },
-    // Nearly all of it was exported as textured metal; its textures go with the material.
-    moves: [{ from: ["Metal_32_1K"], to: "Material4" }],
+    looks: { [DECK]: { ...LOOK.satinBlack, plain: true } },
+    moves: [{ from: ["Material4", "Metal_32_1K"], to: DECK }],
   },
-  "RAM 2500HD CC 696j Step Bumper.glb": { looks: { Material4: LOOK.satinBlack } },
-  "RAM 2500HD CC 696j Straight Bumper.glb": { looks: { Material4: LOOK.satinBlack } },
+  "RAM 2500HD CC 696j Step Bumper.glb": {
+    looks: { [DECK]: LOOK.satinBlack },
+    moves: [{ from: ["Material4"], to: DECK }],
+  },
+  "RAM 2500HD CC 696j Straight Bumper.glb": {
+    looks: { [DECK]: LOOK.satinBlack },
+    moves: [{ from: ["Material4"], to: DECK }],
+  },
 };
 const METAL = { name: "unpainted-metal", color: [0.78, 0.8, 0.83, 1], roughness: 0.4 };
 

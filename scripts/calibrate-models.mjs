@@ -49,6 +49,8 @@ const LOOK = {
   orangeLens: { color: "#FF7A00", alpha: 0.55, metallic: 0, roughness: 0.05, clearcoat: true },
   glossBlack: { metallic: 0, roughness: 0.15 },
   satinBlack: { color: "#1F2022", metallic: 0, roughness: 0.42 },
+  grilleMesh: { color: "#0E0F10", metallic: 0, roughness: 0.6 }, // openings: darker than the trim
+  gold: { color: "#C8A44A", metallic: 0.4, roughness: 0.3 },
   plastic: { metallic: 0, roughness: 0.65 },
   rubber: { color: "#111214", metallic: 0, roughness: 0.9 },
 };
@@ -107,17 +109,25 @@ const MODELS = {
   "Chevrolet express 3500.glb": {
     paint: [vehicle, "[0128_White]"],
     looks: {
-      "[Color_008]": LOOK.glass, // windshield
+      "[Color_008]": LOOK.glass, // windshield and side windows
       "000000 Black": LOOK.rubber,
       "<Maroon>": LOOK.alloyWheel,
       "696969ff": LOOK.sheetMetal, // lug nuts
-      "[0038_Orange]": LOOK.lens,
-      "<Black>1": LOOK.plastic,
-      "[Color_007]": LOOK.plastic,
-      "[0135_DarkGray]": LOOK.plastic,
-      "[Gray6]": LOOK.plastic,
-      "[0136_Charcoal]": LOOK.plastic,
+      "[0038_Orange]": LOOK.amberGlass, // turn signals
+      "[Gold]": LOOK.gold, // bowtie badge
+      Material4: LOOK.satinBlack, // made by `moves`: the Ram's black trim, by the Ram's name
+      "[Gray6]": LOOK.grilleMesh,
     },
+    moves: [
+      // Exported as four grays: bumper top and window trim, bumper face and door handles,
+      // grille surround, mirrors. All black on the real van.
+      { from: ["[Color_007]", "<Black>1", "[0135_DarkGray]", "[0136_Charcoal]"], to: "Material4" },
+      // Wheel wells; the headlight housings in the same material stay gray.
+      { from: ["<Concrete rough 02>4"], to: "Material4", min: [1.4, 0.3, -1], max: [2.45, 1, 0.8] },
+      { from: ["[Color_002]"], to: "[Gold]" }, // the badge's border
+      { from: ["323232ff Visible Black"], to: "<Maroon>" }, // hubs
+      { from: ["Glass_Mirror_01"], to: "[Color_008]" }, // right window, exported as a mirror
+    ],
     // The left lamp shares the grille's material, the right one the windshield's.
     lamps: { from: ["[Gray6]", "[Color_008]"], min: [2.5, 0.87, -0.9], max: [2.66, 1.03, 0.72] },
   },

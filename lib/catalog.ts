@@ -13,7 +13,7 @@ export type Vehicle = {
   front: [number, number];
   /** Upfits selected when this vehicle is first chosen. */
   defaultUpfitIds: string[];
-  /** Factory colors offered for it and its bodies and racks; the first is the default. */
+  /** Factory colors offered for it and its bodies and racks; the first is its white, the default. */
   paints: readonly PaintColorId[];
 };
 
@@ -38,11 +38,13 @@ export type CategoryInfo = {
   exclusive: boolean;
   /** Its models carry the "upfit-paint" material and follow the upfit paint color. */
   painted: boolean;
+  /** Painted ones only: until a color is picked, stay the vehicle's white instead of matching the vehicle. */
+  whiteByDefault?: boolean;
 };
 
 export const CATEGORIES: CategoryInfo[] = [
   { id: "body", label: "Body", exclusive: true, painted: true },
-  { id: "rack", label: "Racks", exclusive: false, painted: true },
+  { id: "rack", label: "Racks", exclusive: false, painted: true, whiteByDefault: true },
   { id: "bumper", label: "Bumpers", exclusive: true, painted: false },
 ];
 
@@ -143,7 +145,7 @@ export const UPFITS: Upfit[] = [
 
 export const getVehicle = (id: string) => VEHICLES.find((v) => v.id === id);
 
-/** The colors a vehicle offers (for it and its bodies and racks); the first is its default. */
+/** The colors a vehicle offers (for it and its bodies and racks); the first is its white, the default. */
 export const vehiclePaints = (vehicleId: string): readonly PaintColorId[] =>
   getVehicle(vehicleId)?.paints ?? VEHICLES[0].paints;
 export const getUpfit = (id: string) => UPFITS.find((u) => u.id === id);

@@ -48,7 +48,10 @@ export type PaintColorId = PaintColor["id"];
  */
 export const PAINT_MATERIAL = { vehicle: "body-paint", upfit: "upfit-paint" } as const;
 
-/** The vehicle's color plus one per upfit id. An upfit without its own color matches the vehicle. */
+/**
+ * The vehicle's color plus one per upfit id. For an upfit without its own color,
+ * `upfitPaint` (lib/builder.ts) decides: bodies match the vehicle, racks are white.
+ */
 export type Paint = { vehicle: PaintColorId; upfits: Partial<Record<string, PaintColorId>> };
 
 export const getPaintColor = (id: string) => PAINT_COLORS.find((c) => c.id === id);

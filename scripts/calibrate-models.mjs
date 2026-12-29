@@ -116,9 +116,14 @@ const MODELS = {
   "RAM 2500HD CC 696j Utility Rack.glb": { paint: [upfit, "Material5"] },
   "Chev express 3500 - KUV129SU.glb": { paint: [upfit, "Material1"], bare: "paint" },
   "Chev express 3500 - KUV129SU - Tri wing ladder rack.glb": { paint: [upfit, "<auto>"] },
-  "RAM 2500HD CC 696j Hitch Recess Bumper.glb": {},
-  "RAM 2500HD CC 696j Step Bumper.glb": {},
-  "RAM 2500HD CC 696j Straight Bumper.glb": {},
+  // Rear bumpers: the front bumper's satin black.
+  "RAM 2500HD CC 696j Hitch Recess Bumper.glb": {
+    looks: { Material4: LOOK.satinBlack },
+    // Nearly all of it was exported as textured metal; its textures go with the material.
+    moves: [{ from: ["Metal_32_1K"], to: "Material4" }],
+  },
+  "RAM 2500HD CC 696j Step Bumper.glb": { looks: { Material4: LOOK.satinBlack } },
+  "RAM 2500HD CC 696j Straight Bumper.glb": { looks: { Material4: LOOK.satinBlack } },
 };
 const METAL = { name: "unpainted-metal", color: [0.78, 0.8, 0.83, 1], roughness: 0.4 };
 

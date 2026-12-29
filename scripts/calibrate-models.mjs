@@ -16,8 +16,8 @@
 // 8. Moves parts exported in the wrong material to the right one, by position (`moves`).
 // 9. Turns triangles that face away from their normals (`rewind`): mirrored parts were
 //    exported inside out, which makes the clearcoat hide the paint behind a gray reflection.
-// 10. Replaces exported photo textures: `plain` finishes have none, `diamondPlate` and
-//     `grilleMesh` ones get a generated pattern (patterns.mjs).
+// 10. Replaces exported photo textures: `plain` finishes have none, `diamondPlate`,
+//     `grilleMesh` and `powderCoat` ones get a generated pattern (patterns.mjs).
 // Budgets (triangles, materials) are not touched: see `npm run models:check`.
 import { readFileSync, writeFileSync } from "node:fs";
 import { NodeIO } from "@gltf-transform/core";
@@ -26,13 +26,13 @@ import { getBounds, metalRough, prune } from "@gltf-transform/functions";
 import { MeshoptDecoder, MeshoptEncoder } from "meshoptimizer";
 import { DECK_MATERIAL as DECK, PAINT_MATERIAL } from "../lib/paint.ts";
 import { HEADLIGHT_MATERIAL } from "../lib/truck-lights.ts";
-import { applyDiamondPlate, applyGrilleMesh } from "./patterns.mjs";
+import { applyDiamondPlate, applyGrilleMesh, applyPowderCoat } from "./patterns.mjs";
 
 const { vehicle, upfit } = PAINT_MATERIAL;
 /**
  * Finishes by kind (§3). `color` is sRGB; without it the part keeps its exported color, and
  * without `alpha` its exported opacity. `clearcoat` adds a mirror-smooth outer layer.
- * `plain` drops the exported textures; `diamondPlate` and `grilleMesh` swap them for that
+ * `plain` drops the exported textures; `diamondPlate`, `grilleMesh` and `powderCoat` swap them for that
  * pattern, whose roughness map scales `roughness` down on the raised parts.
  */
 const LOOK = {
@@ -51,6 +51,7 @@ const LOOK = {
   satinBlack: { color: "#1F2022", metallic: 0, roughness: 0.42 },
   grilleMesh: { color: "#2A2C2F", metallic: 0, roughness: 0.9, grilleMesh: true },
   gold: { color: "#C8A44A", metallic: 0.4, roughness: 0.3 },
+  blackPowderCoat: { color: "#5C5F64", metallic: 0, roughness: 0.7, powderCoat: true },
   plastic: { metallic: 0, roughness: 0.65 },
   rubber: { color: "#111214", metallic: 0, roughness: 0.9 },
 };
@@ -145,7 +146,7 @@ const MODELS = {
   "Chev express 3500 - KUV129SU.glb": {
     paint: [upfit, "Material1"],
     bare: "paint",
-    looks: { [DECK]: { ...LOOK.satinBlack, plain: true } }, // rear bumper, as on the Ram
+    looks: { [DECK]: LOOK.blackPowderCoat }, // rear bumper
     moves: [{ from: ["Metal_32_1K"], to: DECK }],
   },
   "Chev express 3500 - KUV129SU - Tri wing ladder rack.glb": { paint: [upfit, "<auto>"], rewind: true },
@@ -383,6 +384,7 @@ for (const [file, { paint, bare, skins, looks = {}, moves = [], lamps, rewind }]
           .setOcclusionTexture(null);
       if (look.diamondPlate) await applyDiamondPlate(doc, mat);
       if (look.grilleMesh) await applyGrilleMesh(doc, mat);
+      if (look.powderCoat) await applyPowderCoat(doc, mat);
     }
   }
 

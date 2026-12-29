@@ -1,4 +1,4 @@
-// Relief patterns for calibrate-models.mjs, diamond (tread) plate and grille mesh: draws each as
+// Relief patterns for calibrate-models.mjs, diamond (tread) plate, grille mesh and powder coat: draws each as
 // tileable textures and lays them on a part at real-world scale. Everything is computed, so runs
 // are repeatable.
 import { TextureInfo } from "@gltf-transform/core";
@@ -128,6 +128,37 @@ const GRILLE_MESH = {
   },
 };
 
+/** The orange-peel grain of textured powder coat, in metres; real grain (1 mm) would not show. */
+const GRAIN = { size: 0.0025, count: 64, height: 0.0006 };
+
+/** Repeatable pseudo-random value (0-1) of a grain. */
+const random = (col, row) => {
+  let h = Math.imul(col + 1, 374761393) ^ Math.imul(row + 1, 668265263);
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  return ((h ^ (h >>> 16)) >>> 0) / 2 ** 32;
+};
+
+/** Smooth noise (0-1) that repeats every GRAIN.count grains. */
+function grain(x, y) {
+  const [u, v] = [x / GRAIN.size, y / GRAIN.size];
+  const [col, row] = [Math.floor(u), Math.floor(v)];
+  const at = (c, r) => random((c + GRAIN.count) % GRAIN.count, (r + GRAIN.count) % GRAIN.count);
+  const mix = (a, b, t) => a + (b - a) * smoothstep(0, 1, t);
+  return mix(
+    mix(at(col, row), at(col + 1, row), u - col),
+    mix(at(col, row + 1), at(col + 1, row + 1), u - col),
+    v - row,
+  );
+}
+
+const POWDER_COAT = {
+  name: "powder-coat",
+  size: 256,
+  tile: [GRAIN.size * GRAIN.count, GRAIN.size * GRAIN.count],
+  height: (x, y) => GRAIN.height * grain(x, y),
+  finish: (x, y) => ({ tone: 0.25 + 0.75 * grain(x, y), occlusion: 1, roughness: 1 }),
+};
+
 /** Puts the textures on `material`; a second run finds them by name. */
 async function setTextures(doc, material, pattern) {
   const images = await drawTextures(pattern);
@@ -200,3 +231,4 @@ async function applyPattern(doc, material, pattern) {
 
 export const applyDiamondPlate = (doc, material) => applyPattern(doc, material, DIAMOND_PLATE);
 export const applyGrilleMesh = (doc, material) => applyPattern(doc, material, GRILLE_MESH);
+export const applyPowderCoat = (doc, material) => applyPattern(doc, material, POWDER_COAT);

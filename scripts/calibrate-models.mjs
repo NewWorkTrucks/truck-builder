@@ -117,16 +117,20 @@ const MODELS = {
       "[0038_Orange]": LOOK.amberGlass, // turn signals
       "[Gold]": LOOK.gold, // bowtie badge
       Material4: LOOK.satinBlack, // made by `moves`: the Ram's black trim, by the Ram's name
+      [DECK]: LOOK.blackPowderCoat, // front bumper, made by `moves`
       "[Gray6]": LOOK.grilleMesh, // exported as flat panels
     },
     moves: [
-      // Exported as four grays: bumper top and window trim, bumper face and door handles,
-      // grille surround, mirrors. All black on the real van.
+      // Front bumper, top and face; first, as the next move takes the rest of its materials.
+      { from: ["[Color_007]", "<Black>1"], to: DECK, min: [1.9, 0.3, -1.1], max: [2.9, 0.85, 0.9] },
+      // Exported as four grays: window trim, door handles, grille surround, mirrors. All black
+      // on the real van.
       { from: ["[Color_007]", "<Black>1", "[0135_DarkGray]", "[0136_Charcoal]"], to: "Material4" },
       // Wheel wells; the headlight housings in the same material stay gray.
       { from: ["<Concrete rough 02>4"], to: "Material4", min: [1.4, 0.3, -1], max: [2.45, 1, 0.8] },
       { from: ["[Color_002]"], to: "[Gold]" }, // the badge's border
       { from: ["323232ff Visible Black"], to: "<Maroon>" }, // hubs
+      { from: ["808080ff"], to: "696969ff" }, // rear lug nuts, like the front ones
       { from: ["Glass_Mirror_01"], to: "[Color_008]" }, // right window, exported as a mirror
     ],
     // The left lamp shares the grille's material, the right one the windshield's.

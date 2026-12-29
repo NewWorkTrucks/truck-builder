@@ -190,35 +190,75 @@ async function setTextures(doc, material, pattern) {
 }
 
 /**
- * Lays the texture flat on every face in world metres, so the pattern is one size everywhere.
- * Needs flat shading (each face its own corners), as the exporter writes boxes.
+ * Gives each triangle of a smoothly shaded part its own corners, so the texture can lie flat on
+ * it; the normals, and so the shading, stay. Parts exported with flat shading already have them.
  */
+function splitCorners(doc, prim) {
+  const index = prim.getIndices();
+  if (!index) return;
+  const position = prim.getAttribute("POSITION");
+  const normal = prim.getAttribute("NORMAL");
+  const list = Array.from({ length: index.getCount() }, (_, i) => index.getScalar(i));
+  const smooth = list.some((v, i) => {
+    if (i % 3) return false;
+    const face = faceNormal(list.slice(i, i + 3).map((k) => position.getElement(k, [])));
+    // A sliver has no direction of its own.
+    return face && list.slice(i, i + 3).some((k) => Math.abs(dot(normal.getElement(k, []), face)) < 0.99);
+  });
+  if (!smooth) return;
+  for (const name of prim.listSemantics()) {
+    const old = prim.getAttribute(name);
+    const width = old.getElementSize();
+    const array = new Float32Array(list.length * width);
+    list.forEach((v, i) => array.set(old.getElement(v, []), i * width));
+    prim.setAttribute(
+      name,
+      doc.createAccessor().setType(old.getType()).setArray(array).setBuffer(old.getBuffer()),
+    );
+  }
+  prim.setIndices(null);
+}
+
+const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const unit = (a) => a.map((x) => x / Math.hypot(...a));
+
+/** Direction a triangle faces, by its winding; null when it has no area. */
+function faceNormal([a, b, c]) {
+  const n = cross(b.map((x, k) => x - a[k]), c.map((x, k) => x - a[k]));
+  return Math.hypot(...n) > 1e-12 ? unit(n) : null;
+}
+
+/** Lays the texture flat on every face in world metres, so the pattern is one size everywhere. */
 function setUVs(doc, node, prim, tile) {
+  splitCorners(doc, prim);
   const m = node.getWorldMatrix();
   const position = prim.getAttribute("POSITION");
   const normal = prim.getAttribute("NORMAL");
   const turn = ([x, y, z]) => [0, 1, 2].map((k) => m[k] * x + m[4 + k] * y + m[8 + k] * z);
-  const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-  const unit = (a) => a.map((x) => x / Math.hypot(...a));
+  const place = (i) => turn(position.getElement(i, [])).map((x, k) => x + m[12 + k]);
   const uv = new Float32Array(position.getCount() * 2);
   for (let i = 0; i < position.getCount(); i++) {
-    const p = turn(position.getElement(i, [])).map((x, k) => x + m[12 + k]);
-    const n = unit(turn(normal.getElement(i, [])));
+    const p = place(i);
+    let n = unit(turn(normal.getElement(i, [])));
+    if (!prim.getIndices()) {
+      // Split corners keep their smooth normals: use the triangle's own direction, on their side.
+      const first = i - (i % 3);
+      const face = faceNormal([place(first), place(first + 1), place(first + 2)]);
+      if (face) n = dot(face, n) < 0 ? face.map((x) => -x) : face;
+    }
     // The texture's right runs along the truck on faces that look sideways, else across it;
     // its up completes a right-handed frame, so no face shows the pattern inside out.
     const axis = Math.abs(n[0]) > 0.7 ? [0, 0, -Math.sign(n[0])] : [n[2] < -0.7 ? -1 : 1, 0, 0];
     const right = unit(axis.map((x, k) => x - n[k] * dot(axis, n)));
-    const up = [
-      n[1] * right[2] - n[2] * right[1],
-      n[2] * right[0] - n[0] * right[2],
-      n[0] * right[1] - n[1] * right[0],
-    ];
+    const up = cross(n, right);
     uv.set([dot(p, right) / tile[0], -dot(p, up) / tile[1]], i * 2);
   }
-  const accessor =
-    prim.getAttribute("TEXCOORD_0") ??
-    doc.createAccessor().setType("VEC2").setBuffer(position.getBuffer());
-  prim.setAttribute("TEXCOORD_0", accessor.setNormalized(false).setArray(uv));
+  // Its own list: moved parts share theirs with the part they came from.
+  prim.setAttribute(
+    "TEXCOORD_0",
+    doc.createAccessor().setType("VEC2").setArray(uv).setBuffer(position.getBuffer()),
+  );
 }
 
 /** Gives every part in `material` the pattern. Color and factors stay the caller's. */

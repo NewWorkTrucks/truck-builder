@@ -70,6 +70,7 @@ import {
   RIM_POSITION,
   SCENE_THEMES,
   SHADOW,
+  TURNTABLE_TRIM,
   type HeroTheme,
 } from "./scene-config";
 
@@ -278,7 +279,13 @@ const Model = ({
   position,
   colors,
   lightsOn = false,
-}: Part & { colors?: MaterialColors; lightsOn?: boolean }) => {
+  toneTrim = false,
+}: Part & {
+  colors?: MaterialColors;
+  lightsOn?: boolean;
+  /** Applies TURNTABLE_TRIM to the black trim. */
+  toneTrim?: boolean;
+}) => {
   const { scene } = useGLTF(url);
   const invalidate = useThree((s) => s.invalidate);
   // Clone so the same GLB can be re-mounted without stealing the cached scene.
@@ -290,11 +297,20 @@ const Model = ({
     const own = new Map<THREE.Material, THREE.MeshStandardMaterial>();
     const paint: THREE.MeshStandardMaterial[] = [];
     const headlights: THREE.MeshStandardMaterial[] = [];
+    let trim: THREE.MeshPhysicalMaterial | undefined;
     o.traverse((c) => {
       const m = c as THREE.Mesh;
       if (!m.isMesh) return;
       m.castShadow = m.receiveShadow = true;
       const mat = m.material as THREE.MeshStandardMaterial;
+      if (toneTrim && (mat.name === TURNTABLE_TRIM.material || m.name === TURNTABLE_TRIM.backing)) {
+        if (!trim) {
+          trim = new THREE.MeshPhysicalMaterial({ ...TURNTABLE_TRIM.look, side: mat.side });
+          trim.userData.fadeBase = rememberFadeBase(trim);
+        }
+        m.material = trim;
+        return;
+      }
       if (!own.has(mat)) {
         const copy = PAINT_MATERIALS.has(mat.name) ? glossyPaint(mat) : mat.clone();
         copy.userData.fadeBase = rememberFadeBase(copy);
@@ -305,7 +321,7 @@ const Model = ({
       m.material = own.get(mat)!;
     });
     return { object: o, paint, headlights };
-  }, [scene]);
+  }, [scene, toneTrim]);
   useEffect(() => () => disposeObject(object), [object]);
 
   // Before the frame is drawn, so a new model never flashes its GLB color.
@@ -537,6 +553,7 @@ function Truck({
                 {...p}
                 colors={p.id ? partColors?.[p.id] : undefined}
                 lightsOn={lightsOn}
+                toneTrim={!!spin && p.id === vehicleId}
               />
               {/* Lamps are in the part's model space, so they share its placement. */}
               {lamps && (

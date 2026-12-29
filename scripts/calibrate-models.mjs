@@ -13,17 +13,21 @@
 //    have one roughness for everything, no metal, and a pink "Aluminio".
 // 7. Moves the headlights' light sources (`lamps`) to their own glowing material, which
 //    the lights button brightens (lib/truck-lights.ts).
+// 8. Moves parts exported in the wrong material to the right one, by position (`moves`).
 // Budgets (triangles, materials) are not touched: see `npm run models:check`.
 import { readFileSync, writeFileSync } from "node:fs";
 import { NodeIO } from "@gltf-transform/core";
-import { ALL_EXTENSIONS } from "@gltf-transform/extensions";
+import { ALL_EXTENSIONS, KHRMaterialsClearcoat } from "@gltf-transform/extensions";
 import { getBounds, metalRough, prune } from "@gltf-transform/functions";
 import { MeshoptDecoder, MeshoptEncoder } from "meshoptimizer";
 import { PAINT_MATERIAL } from "../lib/paint.ts";
 import { HEADLIGHT_MATERIAL } from "../lib/truck-lights.ts";
 
 const { vehicle, upfit } = PAINT_MATERIAL;
-/** Finishes by kind (§3). `color` is sRGB; without it the part keeps its exported color. */
+/**
+ * Finishes by kind (§3). `color` is sRGB; without it the part keeps its exported color, and
+ * without `alpha` its exported opacity. `clearcoat` adds a mirror-smooth outer layer.
+ */
 const LOOK = {
   chrome: { color: "#E8EAED", metallic: 1, roughness: 0.12 },
   aluminum: { color: "#B8BEC6", metallic: 1, roughness: 0.35 },
@@ -32,7 +36,11 @@ const LOOK = {
   sheetMetal: { metallic: 1, roughness: 0.45 },
   glass: { color: "#0C131C", metallic: 0, roughness: 0.05 },
   lens: { metallic: 0, roughness: 0.05 },
+  // See-through colored glass, with a clearcoat for the sharp highlight blending alone dulls.
+  amberGlass: { color: "#FF9500", alpha: 0.6, metallic: 0, roughness: 0.05, clearcoat: true },
+  orangeLens: { color: "#FF7A00", alpha: 0.55, metallic: 0, roughness: 0.05, clearcoat: true },
   glossBlack: { metallic: 0, roughness: 0.15 },
+  satinBlack: { color: "#1F2022", metallic: 0, roughness: 0.42 },
   plastic: { metallic: 0, roughness: 0.65 },
   rubber: { color: "#111214", metallic: 0, roughness: 0.9 },
 };
@@ -45,7 +53,9 @@ const LOOK = {
  * `looks` maps the exporter's material names to a finish; ones not listed only lose step 5's
  * extensions. `lamps` lists the materials the headlights' light sources were exported in, and
  * the box around them ([x, y, z] in metres, both sides of the truck) that tells them apart
- * from the other parts in those materials.
+ * from the other parts in those materials. Each of `moves` hands the triangles of the `from`
+ * materials inside its box (none: all of them) over to material `to`, made if missing;
+ * `whole` takes only connected pieces that fit inside the box.
  */
 const MODELS = {
   "RAM 2500HD CC.glb": {
@@ -59,14 +69,30 @@ const MODELS = {
       "*2": LOOK.alloyWheelInset,
       "Vidro Fume": LOOK.lens, // smoked side glass: keeps its own tint and opacity
       "lente branca": LOOK.lens, // also the windshield
-      "lente laranja": LOOK.lens,
+      "lente laranja": LOOK.amberGlass, // roof marker lights
+      "mirror-signal": LOOK.orangeLens, // made by `moves`
       "lente vermelha": LOOK.lens,
       "Black piano": LOOK.glossBlack,
       plastico: LOOK.plastic,
-      Material4: LOOK.plastic, // bumper and grille surround
+      Material4: LOOK.satinBlack, // front bumper, grille and its surround, mirrors; see `moves`
       PNEUBF1: LOOK.rubber,
-      PNEUBF2: LOOK.rubber,
     },
+    moves: [
+      // The rest of the front end, exported as gray plastic (shared with the interior) and
+      // aluminum (shared with the brake discs), is the same satin black on the real truck.
+      // Lower mesh, tow hooks and fog light bezels:
+      { from: ["plastico", "Aluminio"], to: "Material4", min: [-0.9, 0.5, -2.75], max: [0.9, 0.7, -2.34] },
+      // Lip under the bumper:
+      { from: ["plastico"], to: "Material4", min: [-0.88, 0.29, -2.7], max: [0.88, 0.45, -2.18] },
+      // Mirror housings and arms, left and right (the caps stay chrome). `whole`: the cab's
+      // window trim passes through the same boxes.
+      { from: ["plastico"], to: "Material4", whole: true, min: [-1.25, 1.27, -1.17], max: [-0.77, 1.53, -0.8] },
+      { from: ["plastico"], to: "Material4", whole: true, min: [0.77, 1.27, -1.17], max: [1.25, 1.53, -0.8] },
+      // Turn signals on the mirrors, exported in the roof lights' material.
+      { from: ["lente laranja"], to: "mirror-signal", min: [-1.25, 1.4, -1], max: [1.25, 1.55, -0.8] },
+      // Tread and sidewall are the same rubber: one material (budget, §2).
+      { from: ["PNEUBF2"], to: "PNEUBF1" },
+    ],
     lamps: { from: ["Aluminio"], min: [-0.95, 0.9, -2.6], max: [0.95, 1.15, -2.1] },
   },
   "Chevrolet express 3500.glb": {
@@ -106,8 +132,30 @@ const linear = (hex) =>
     return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
   });
 
-/** Moves the triangles of `node` that lie wholly inside the box to `material`. Returns how many. */
-function moveTriangles(doc, node, prim, { min, max }, material) {
+/** Labels each triangle with its connected piece: triangles that share corner positions. */
+function pieces(position, tris) {
+  const parent = new Map();
+  const root = (k) => {
+    while (parent.get(k) !== k) k = parent.get(k);
+    return k;
+  };
+  const key = (i) => {
+    const k = position.getElement(i, []).join();
+    if (!parent.has(k)) parent.set(k, k);
+    return root(k);
+  };
+  for (const [a, b, c] of tris) {
+    parent.set(key(a), key(b));
+    parent.set(key(b), key(c));
+  }
+  return tris.map(([a]) => key(a));
+}
+
+/**
+ * Moves the triangles of `node` that lie wholly inside the box to `material`; with `whole`,
+ * only those of connected pieces that lie wholly inside it. Returns how many.
+ */
+function moveTriangles(doc, node, prim, { min, max, whole }, material) {
   const m = node.getWorldMatrix();
   const position = prim.getAttribute("POSITION");
   const v = [];
@@ -121,12 +169,17 @@ function moveTriangles(doc, node, prim, { min, max }, material) {
   const index = prim.getIndices();
   const count = (index ?? position).getCount();
   const at = (i) => (index ? index.getScalar(i) : i);
+  const tris = [];
+  for (let i = 0; i < count; i += 3) tris.push([at(i), at(i + 1), at(i + 2)]);
+  let take = tris.map((tri) => tri.every(inside));
+  if (whole && take.includes(true)) {
+    const piece = pieces(position, tris);
+    const crossing = new Set(piece.filter((_, i) => !take[i]));
+    take = piece.map((p) => !crossing.has(p));
+  }
   const moved = [];
   const kept = [];
-  for (let i = 0; i < count; i += 3) {
-    const tri = [at(i), at(i + 1), at(i + 2)];
-    (tri.every(inside) ? moved : kept).push(...tri);
-  }
+  tris.forEach((tri, i) => (take[i] ? moved : kept).push(...tri));
   if (!moved.length) return 0;
   if (!kept.length) prim.setMaterial(material);
   else {
@@ -148,7 +201,7 @@ const io = new NodeIO()
   .registerExtensions(ALL_EXTENSIONS)
   .registerDependencies({ "meshopt.decoder": MeshoptDecoder, "meshopt.encoder": MeshoptEncoder });
 
-for (const [file, { paint, bare, skins, looks = {}, lamps }] of Object.entries(MODELS)) {
+for (const [file, { paint, bare, skins, looks = {}, moves = [], lamps }] of Object.entries(MODELS)) {
   const path = `public/models/${file}`;
   const doc = await io.readBinary(readFileSync(path));
   await doc.transform(metalRough());
@@ -212,11 +265,37 @@ for (const [file, { paint, bare, skins, looks = {}, lamps }] of Object.entries(M
   for (const ext of root.listExtensionsUsed())
     if (SPEC_EXTENSIONS.includes(ext.extensionName)) ext.dispose();
 
+  // Before the finishes, so materials made here get theirs.
+  const everywhere = { min: [-Infinity, -Infinity, -Infinity], max: [Infinity, Infinity, Infinity] };
+  for (const { from, to: name, ...box } of moves) {
+    let to = root.listMaterials().find((m) => m.getName() === name);
+    let n = 0;
+    for (const node of root.listNodes())
+      for (const prim of node.getMesh()?.listPrimitives() ?? []) {
+        const mat = prim.getMaterial();
+        if (!from.includes(mat?.getName())) continue;
+        // Starts as a copy, to keep blending and double-sidedness.
+        to ??= mat.clone().setName(name);
+        n += moveTriangles(doc, node, prim, { ...everywhere, ...box }, to);
+      }
+    if (n) notes.push(`${n} triangles -> "${name}"`);
+  }
+
   for (const [name, look] of Object.entries(looks)) {
     const mats = root.listMaterials().filter((m) => m.getName() === name);
     if (!mats.length) notes.push(`!! no "${name}" to finish`);
     for (const mat of mats) {
-      if (look.color) mat.setBaseColorFactor([...linear(look.color), mat.getBaseColorFactor()[3]]);
+      const alpha = look.alpha ?? mat.getBaseColorFactor()[3];
+      if (look.color) mat.setBaseColorFactor([...linear(look.color), alpha]);
+      if (look.clearcoat)
+        mat.setExtension(
+          "KHR_materials_clearcoat",
+          doc
+            .createExtension(KHRMaterialsClearcoat)
+            .createClearcoat()
+            .setClearcoatFactor(1)
+            .setClearcoatRoughnessFactor(0.02),
+        );
       mat.setMetallicFactor(look.metallic).setRoughnessFactor(look.roughness);
     }
   }

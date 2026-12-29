@@ -71,6 +71,18 @@ export const SHADOW = { map: 1024, extent: 7, bias: -0.0005 };
 /** Frame rate while auto-rotating; otherwise the scene renders on demand (DESIGN.md §6, 4a). */
 export const AUTO_ROTATE_FPS = 30;
 
+/**
+ * The vehicle's black trim (front end, mirrors) on the turntable (homepage). The stage's rim lights
+ * cast no shadows, so they reach the grille through the truck, and its strong reflections
+ * turn black to gray. Toned down here on the trim alone: the lights shape the white body.
+ * `material` and `backing` (the panel behind the grille slats) are names in the GLB.
+ */
+export const TURNTABLE_TRIM = {
+  material: "Material4",
+  backing: "Geom3D_grillblack",
+  look: { color: "#18191B", metalness: 0, roughness: 0.42, specularIntensity: 0.3 },
+} as const;
+
 /** The configuration shown in the hero. Chips in ShowroomHero describe this. */
 export const HERO_BUILD = {
   vehicleId: "ram-2500hd-cc",

@@ -35,8 +35,11 @@ Never use the spec/gloss workflow. Values below are starting points for Blender'
 | Tire rubber | #111214 | 0.0 | 0.85–0.95 | Normal map for tread and sidewall lettering |
 | Chrome / polished trim | #E8EAED | 1.0 | 0.05–0.15 |  |
 | Brushed aluminum / diamond plate | #B8BEC6 | 1.0 | 0.3–0.4 | Normal map for diamond pattern |
+| Satin black trim (Ram front end and mirrors) | #1F2022 | 0.0 | 0.42 | Soft sheen, no clear reflections |
 | Black plastic trim | #1B1E23 | 0.0 | 0.6–0.75 |  |
 | Lights (lens) | Lens tint | 0.0 | 0.05 | Emissive only for lit states |
+| Roof marker lights (amber glass) | #FF9500, 60% opaque | 0.0 | 0.05 | Clearcoat 1.0, clearcoat roughness 0.02 |
+| Mirror turn signals (`mirror-signal`) | #FF7A00, 55% opaque | 0.0 | 0.05 | Clearcoat 1.0, clearcoat roughness 0.02 |
 | Headlight source (`headlight`) | #F4F6FA | 0.0 | 0.2 | Always emissive: daytime running light, brighter with the lights on |
 
 Rules:

@@ -141,7 +141,13 @@ const MODELS = {
     },
   },
   "RAM 2500HD CC 696j Utility Rack.glb": { paint: [upfit, "Material5"], rewind: true },
-  "Chev express 3500 - KUV129SU.glb": { paint: [upfit, "Material1"], bare: "paint" },
+  "Chev express 3500 - KUV129SU.glb": {
+    paint: [upfit, "Material1"],
+    bare: "paint",
+    looks: { Metal_32_1K1: LOOK.diamondPlate },
+    // Rear bumper: the 696J's plate, by the name the scene knows it by.
+    moves: [{ from: ["Metal_32_1K"], to: "Metal_32_1K1" }],
+  },
   "Chev express 3500 - KUV129SU - Tri wing ladder rack.glb": { paint: [upfit, "<auto>"], rewind: true },
   // Rear bumpers: the front bumper's satin black.
   "RAM 2500HD CC 696j Hitch Recess Bumper.glb": {

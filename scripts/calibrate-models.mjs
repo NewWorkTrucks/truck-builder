@@ -14,6 +14,8 @@
 // 7. Moves the headlights' light sources (`lamps`) to their own glowing material, which
 //    the lights button brightens (lib/truck-lights.ts).
 // 8. Moves parts exported in the wrong material to the right one, by position (`moves`).
+// 9. Turns triangles that face away from their normals (`rewind`): mirrored parts were
+//    exported inside out, which makes the clearcoat hide the paint behind a gray reflection.
 // Budgets (triangles, materials) are not touched: see `npm run models:check`.
 import { readFileSync, writeFileSync } from "node:fs";
 import { NodeIO } from "@gltf-transform/core";
@@ -55,7 +57,8 @@ const LOOK = {
  * the box around them ([x, y, z] in metres, both sides of the truck) that tells them apart
  * from the other parts in those materials. Each of `moves` hands the triangles of the `from`
  * materials inside its box (none: all of them) over to material `to`, made if missing;
- * `whole` takes only connected pieces that fit inside the box.
+ * `whole` takes only connected pieces that fit inside the box. `rewind` fixes inside-out
+ * triangles in every part of the model.
  */
 const MODELS = {
   "RAM 2500HD CC.glb": {
@@ -113,9 +116,9 @@ const MODELS = {
     lamps: { from: ["[Gray6]", "[Color_008]"], min: [2.5, 0.87, -0.9], max: [2.66, 1.03, 0.72] },
   },
   "RAM 2500HD CC 696j Body.glb": { paint: [upfit, "Material1"], bare: "paint" },
-  "RAM 2500HD CC 696j Utility Rack.glb": { paint: [upfit, "Material5"] },
+  "RAM 2500HD CC 696j Utility Rack.glb": { paint: [upfit, "Material5"], rewind: true },
   "Chev express 3500 - KUV129SU.glb": { paint: [upfit, "Material1"], bare: "paint" },
-  "Chev express 3500 - KUV129SU - Tri wing ladder rack.glb": { paint: [upfit, "<auto>"] },
+  "Chev express 3500 - KUV129SU - Tri wing ladder rack.glb": { paint: [upfit, "<auto>"], rewind: true },
   // Rear bumpers: the front bumper's satin black.
   "RAM 2500HD CC 696j Hitch Recess Bumper.glb": {
     looks: { Material4: LOOK.satinBlack },
@@ -200,13 +203,48 @@ function moveTriangles(doc, node, prim, { min, max, whole }, material) {
   return moved.length / 3;
 }
 
+/**
+ * Reverses the triangles of `prim` whose winding opposes their stored normals. Returns how many.
+ * Tested in the mesh's own space, whatever node uses it: three.js already swaps front and back
+ * for mirrored (negative scale) nodes, so a mesh shared with an unmirrored one stays right.
+ */
+function rewindTriangles(doc, prim) {
+  const position = prim.getAttribute("POSITION");
+  const normal = prim.getAttribute("NORMAL");
+  if (!normal) return 0;
+  const index = prim.getIndices();
+  const list = Uint32Array.from({ length: (index ?? position).getCount() }, (_, i) =>
+    index ? index.getScalar(i) : i,
+  );
+  let n = 0;
+  for (let i = 0; i < list.length; i += 3) {
+    const tri = [...list.subarray(i, i + 3)];
+    const [a, b, c] = tri.map((v) => position.getElement(v, []));
+    const u = b.map((x, k) => x - a[k]);
+    const v = c.map((x, k) => x - a[k]);
+    const face = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+    const normals = tri.map((t) => normal.getElement(t, []));
+    const facing = face.reduce((sum, x, k) => sum + x * (normals[0][k] + normals[1][k] + normals[2][k]), 0);
+    if (facing >= 0) continue;
+    list[i + 1] = tri[2];
+    list[i + 2] = tri[1];
+    n++;
+  }
+  // A new list: the old one may be shared with other parts.
+  if (n)
+    prim.setIndices(
+      doc.createAccessor().setType("SCALAR").setArray(list).setBuffer(position.getBuffer()),
+    );
+  return n;
+}
+
 await MeshoptDecoder.ready;
 await MeshoptEncoder.ready;
 const io = new NodeIO()
   .registerExtensions(ALL_EXTENSIONS)
   .registerDependencies({ "meshopt.decoder": MeshoptDecoder, "meshopt.encoder": MeshoptEncoder });
 
-for (const [file, { paint, bare, skins, looks = {}, moves = [], lamps }] of Object.entries(MODELS)) {
+for (const [file, { paint, bare, skins, looks = {}, moves = [], lamps, rewind }] of Object.entries(MODELS)) {
   const path = `public/models/${file}`;
   const doc = await io.readBinary(readFileSync(path));
   await doc.transform(metalRough());
@@ -326,7 +364,14 @@ for (const [file, { paint, bare, skins, looks = {}, moves = [], lamps }] of Obje
       .setRoughnessFactor(0.2);
   }
 
-  // Index lists replaced by the split above.
+  if (rewind) {
+    let n = 0;
+    for (const mesh of root.listMeshes())
+      for (const prim of mesh.listPrimitives()) n += rewindTriangles(doc, prim);
+    if (n) notes.push(`${n} inside-out triangles turned`);
+  }
+
+  // Index lists replaced above.
   await doc.transform(prune({ keepAttributes: true, keepLeaves: true, keepSolidTextures: true }));
   writeFileSync(path, await io.writeBinary(doc));
   console.log(`${file}\n   ${notes.join("; ") || "nothing to do"}`);
